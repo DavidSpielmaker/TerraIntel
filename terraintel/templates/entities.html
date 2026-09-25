@@ -1,0 +1,462 @@
+{% extends "base.html" %}
+
+{% block title %}Entities - TerraIntel{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1><i class="bi bi-people"></i> Tracked Entities</h1>
+        <p class="text-muted">Track people, organizations, locations, and more across all articles</p>
+    </div>
+</div>
+
+<!-- Entity Statistics -->
+<div class="row g-4 mb-4">
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2 text-muted">Total Entities</h6>
+                        <h2 class="card-title mb-0" id="total-entities">-</h2>
+                    </div>
+                    <i class="bi bi-tags text-primary" style="font-size: 2.5rem;"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2 text-muted">People</h6>
+                        <h2 class="card-title mb-0" id="person-count">-</h2>
+                    </div>
+                    <i class="bi bi-person text-info" style="font-size: 2.5rem;"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2 text-muted">Organizations</h6>
+                        <h2 class="card-title mb-0" id="org-count">-</h2>
+                    </div>
+                    <i class="bi bi-building text-success" style="font-size: 2.5rem;"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2 text-muted">Locations</h6>
+                        <h2 class="card-title mb-0" id="gpe-count">-</h2>
+                    </div>
+                    <i class="bi bi-geo-alt text-warning" style="font-size: 2.5rem;"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <form id="filter-form" class="row g-3">
+                    <div class="col-md-5">
+                        <input type="text" class="form-control" id="search" placeholder="Search entities...">
+                    </div>
+                    <div class="col-md-3">
+                        <select class="form-select" id="entity-type">
+                            <option value="">All Types</option>
+                            <option value="person">👤 Person</option>
+                            <option value="org">🏢 Organization</option>
+                            <option value="gpe">📍 Location</option>
+                            <option value="product">📦 Product</option>
+                            <option value="event">📅 Event</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <select class="form-select" id="sort-by">
+                            <option value="articles">Most Articles</option>
+                            <option value="mentions">Most Mentions</option>
+                            <option value="recent">Recently Seen</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-search"></i> Search
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">Entity List</h5>
+                <div>
+                    <button class="btn btn-sm btn-outline-secondary" id="view-table">
+                        <i class="bi bi-table"></i> Table
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary" id="view-cards">
+                        <i class="bi bi-grid-3x3"></i> Cards
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div id="entities-list">
+                    <div class="text-center text-muted py-5">
+                        <div class="spinner-border" role="status"></div>
+                        <p class="mt-2">Loading entities...</p>
+                    </div>
+                </div>
+                <nav id="pagination" class="mt-4"></nav>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Entity Detail Modal -->
+<div class="modal fade" id="entityModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="entityModalTitle"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="entityModalBody">
+                <div class="text-center py-5">
+                    <div class="spinner-border" role="status"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentPage = 1;
+    let currentFilters = {};
+    let viewMode = 'table'; // 'table' or 'cards'
+
+    async function loadEntityStats() {
+        try {
+            const response = await fetch('/api/entities?per_page=1000');
+            const data = await response.json();
+
+            document.getElementById('total-entities').textContent = data.total.toLocaleString();
+
+            // Count by type
+            const personCount = data.entities.filter(e => e.type === 'PERSON').length;
+            const orgCount = data.entities.filter(e => e.type === 'ORG').length;
+            const gpeCount = data.entities.filter(e => e.type === 'GPE').length;
+
+            document.getElementById('person-count').textContent = personCount;
+            document.getElementById('org-count').textContent = orgCount;
+            document.getElementById('gpe-count').textContent = gpeCount;
+        } catch (error) {
+            console.error('Error loading entity stats:', error);
+        }
+    }
+
+    async function loadEntities(page = 1) {
+        currentPage = page;
+        const params = new URLSearchParams({ page, per_page: 50, ...currentFilters });
+
+        try {
+            const response = await fetch(`/api/entities?${params}`);
+            const data = await response.json();
+
+            if (viewMode === 'table') {
+                displayEntitiesTable(data.entities);
+            } else {
+                displayEntitiesCards(data.entities);
+            }
+            displayPagination(data);
+        } catch (error) {
+            console.error('Error loading entities:', error);
+            document.getElementById('entities-list').innerHTML =
+                '<div class="alert alert-danger">Error loading entities</div>';
+        }
+    }
+
+    function displayEntitiesTable(entities) {
+        const container = document.getElementById('entities-list');
+
+        if (entities.length === 0) {
+            container.innerHTML = '<div class="alert alert-info">No entities found</div>';
+            return;
+        }
+
+        const html = `
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Type</th>
+                            <th>Articles</th>
+                            <th>Mentions</th>
+                            <th>First Seen</th>
+                            <th>Last Seen</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${entities.map(entity => {
+                            const typeColor = {
+                                'PERSON': 'primary',
+                                'ORG': 'success',
+                                'GPE': 'info',
+                                'PRODUCT': 'warning',
+                                'EVENT': 'danger'
+                            }[entity.type] || 'secondary';
+
+                            const typeIcon = {
+                                'PERSON': '👤',
+                                'ORG': '🏢',
+                                'GPE': '📍',
+                                'PRODUCT': '📦',
+                                'EVENT': '📅'
+                            }[entity.type] || '🏷️';
+
+                            return `
+                                <tr style="cursor: pointer;" onclick="viewEntity(${entity.id}, '${entity.name.replace(/'/g, "\\'")}')">
+                                    <td>
+                                        <strong>${typeIcon} ${entity.name}</strong>
+                                    </td>
+                                    <td><span class="badge bg-${typeColor}">${entity.type}</span></td>
+                                    <td><span class="badge bg-primary">${entity.article_count}</span></td>
+                                    <td><span class="badge bg-secondary">${entity.total_mentions}</span></td>
+                                    <td><small>${new Date(entity.first_seen).toLocaleDateString()}</small></td>
+                                    <td><small>${new Date(entity.last_seen).toLocaleDateString()}</small></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation(); viewEntity(${entity.id}, '${entity.name.replace(/'/g, "\\'")}')">
+                                            <i class="bi bi-eye"></i> View
+                                        </button>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+
+        container.innerHTML = html;
+    }
+
+    function displayEntitiesCards(entities) {
+        const container = document.getElementById('entities-list');
+
+        if (entities.length === 0) {
+            container.innerHTML = '<div class="alert alert-info">No entities found</div>';
+            return;
+        }
+
+        const html = `
+            <div class="row g-3">
+                ${entities.map(entity => {
+                    const typeColor = {
+                        'PERSON': 'primary',
+                        'ORG': 'success',
+                        'GPE': 'info',
+                        'PRODUCT': 'warning',
+                        'EVENT': 'danger'
+                    }[entity.type] || 'secondary';
+
+                    const typeIcon = {
+                        'PERSON': '👤',
+                        'ORG': '🏢',
+                        'GPE': '📍',
+                        'PRODUCT': '📦',
+                        'EVENT': '📅'
+                    }[entity.type] || '🏷️';
+
+                    return `
+                        <div class="col-md-4">
+                            <div class="card h-100" style="cursor: pointer;" onclick="viewEntity(${entity.id}, '${entity.name.replace(/'/g, "\\'")}')">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <h5 class="card-title mb-0">${typeIcon} ${entity.name}</h5>
+                                        <span class="badge bg-${typeColor}">${entity.type}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mt-3">
+                                        <div class="text-center">
+                                            <div class="text-muted small">Articles</div>
+                                            <div class="h4 mb-0">${entity.article_count}</div>
+                                        </div>
+                                        <div class="text-center">
+                                            <div class="text-muted small">Mentions</div>
+                                            <div class="h4 mb-0">${entity.total_mentions}</div>
+                                        </div>
+                                        <div class="text-center">
+                                            <div class="text-muted small">Last Seen</div>
+                                            <div class="small">${new Date(entity.last_seen).toLocaleDateString()}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+
+        container.innerHTML = html;
+    }
+
+    async function viewEntity(entityId, entityName) {
+        const modal = new bootstrap.Modal(document.getElementById('entityModal'));
+        modal.show();
+
+        document.getElementById('entityModalTitle').textContent = entityName;
+        document.getElementById('entityModalBody').innerHTML =
+            '<div class="text-center py-5"><div class="spinner-border" role="status"></div></div>';
+
+        try {
+            // Fetch articles mentioning this entity
+            const response = await fetch(`/api/articles?search=${encodeURIComponent(entityName)}&per_page=10`);
+            const data = await response.json();
+
+            let html = `
+                <div class="mb-3">
+                    <h6>Recent Articles Mentioning This Entity</h6>
+                </div>
+            `;
+
+            if (data.articles.length === 0) {
+                html += '<div class="alert alert-info">No articles found</div>';
+            } else {
+                html += '<div class="list-group">';
+                data.articles.forEach(article => {
+                    const sentiment = article.sentiment ?
+                        `<span class="badge bg-${article.sentiment.overall === 'positive' ? 'success' : article.sentiment.overall === 'negative' ? 'danger' : 'secondary'}">
+                            ${article.sentiment.overall}
+                        </span>` : '';
+
+                    html += `
+                        <a href="${article.url}" target="_blank" class="list-group-item list-group-item-action">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">${article.title}</h6>
+                                ${sentiment}
+                            </div>
+                            <p class="mb-1 text-muted small">${article.description || 'No description available'}</p>
+                            <small class="text-muted">
+                                ${article.source} • ${new Date(article.published_at).toLocaleDateString()}
+                            </small>
+                        </a>
+                    `;
+                });
+                html += '</div>';
+
+                if (data.total > 10) {
+                    html += `<p class="mt-3 text-muted">Showing 10 of ${data.total} articles</p>`;
+                }
+            }
+
+            document.getElementById('entityModalBody').innerHTML = html;
+        } catch (error) {
+            console.error('Error loading entity details:', error);
+            document.getElementById('entityModalBody').innerHTML =
+                '<div class="alert alert-danger">Error loading entity details</div>';
+        }
+    }
+
+    function displayPagination(data) {
+        const container = document.getElementById('pagination');
+
+        if (data.pages <= 1) {
+            container.innerHTML = '';
+            return;
+        }
+
+        let html = '<ul class="pagination justify-content-center">';
+
+        // Previous
+        html += `<li class="page-item ${data.page === 1 ? 'disabled' : ''}">
+            <a class="page-link" href="#" onclick="loadEntities(${data.page - 1}); return false;">Previous</a>
+        </li>`;
+
+        // Pages (show first, last, and nearby pages)
+        const maxPages = 10;
+        let startPage = Math.max(1, data.page - 4);
+        let endPage = Math.min(data.pages, startPage + maxPages - 1);
+
+        if (endPage - startPage < maxPages - 1) {
+            startPage = Math.max(1, endPage - maxPages + 1);
+        }
+
+        if (startPage > 1) {
+            html += `<li class="page-item"><a class="page-link" href="#" onclick="loadEntities(1); return false;">1</a></li>`;
+            if (startPage > 2) html += '<li class="page-item disabled"><span class="page-link">...</span></li>';
+        }
+
+        for (let i = startPage; i <= endPage; i++) {
+            html += `<li class="page-item ${i === data.page ? 'active' : ''}">
+                <a class="page-link" href="#" onclick="loadEntities(${i}); return false;">${i}</a>
+            </li>`;
+        }
+
+        if (endPage < data.pages) {
+            if (endPage < data.pages - 1) html += '<li class="page-item disabled"><span class="page-link">...</span></li>';
+            html += `<li class="page-item"><a class="page-link" href="#" onclick="loadEntities(${data.pages}); return false;">${data.pages}</a></li>`;
+        }
+
+        // Next
+        html += `<li class="page-item ${data.page === data.pages ? 'disabled' : ''}">
+            <a class="page-link" href="#" onclick="loadEntities(${data.page + 1}); return false;">Next</a>
+        </li>`;
+
+        html += '</ul>';
+        container.innerHTML = html;
+    }
+
+    // View toggle buttons
+    document.getElementById('view-table').addEventListener('click', () => {
+        viewMode = 'table';
+        document.getElementById('view-table').classList.add('active');
+        document.getElementById('view-cards').classList.remove('active');
+        loadEntities(currentPage);
+    });
+
+    document.getElementById('view-cards').addEventListener('click', () => {
+        viewMode = 'cards';
+        document.getElementById('view-cards').classList.add('active');
+        document.getElementById('view-table').classList.remove('active');
+        loadEntities(currentPage);
+    });
+
+    // Filter form
+    document.getElementById('filter-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        currentFilters = {
+            search: document.getElementById('search').value,
+            type: document.getElementById('entity-type').value
+        };
+        loadEntities(1);
+    });
+
+    // Load initial data
+    loadEntityStats();
+    loadEntities();
+
+    // Set table view as active by default
+    document.getElementById('view-table').classList.add('active');
+</script>
+{% endblock %}

@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+
+{% block title %}My Entities - TerraIntel{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1><i class="bi bi-bookmark-star"></i> My Tracked Entities</h1>
+        <p class="text-muted">Create and track custom entities to monitor news coverage</p>
+    </div>
+</div>
+
+<!-- Quick Stats -->
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body text-center">
+                <h2 class="display-4" id="entity-count">-</h2>
+                <p class="text-muted mb-0">Tracked Entities</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body text-center">
+                <h2 class="display-4" id="total-articles">-</h2>
+                <p class="text-muted mb-0">Total Articles</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body text-center">
+                <h2 class="display-4" id="recent-articles">-</h2>
+                <p class="text-muted mb-0">Last 24 Hours</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create New Entity -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-plus-circle"></i> Create New Entity to Track</h5>
+            </div>
+            <div class="card-body">
+                <form id="create-entity-form">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Entity Name</label>
+                            <input type="text" class="form-control" id="entity-name"
+                                   placeholder="e.g., Donald Trump" required>
+                            <small class="text-muted">Display name for this entity</small>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Search Phrases (comma-separated)</label>
+                            <input type="text" class="form-control" id="search-phrases"
+                                   placeholder="e.g., Trump, Donald Trump, DJT" required>
+                            <small class="text-muted">All phrases to search for in articles</small>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Category</label>
+                            <select class="form-select" id="entity-category">
+                                <option value="Person">Person</option>
+                                <option value="Organization">Organization</option>
+                                <option value="Topic">Topic</option>
+                                <option value="Location">Location</option>
+                                <option value="Custom">Custom</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">&nbsp;</label>
+                            <button type="submit" class="btn btn-primary w-100">
+                                <i class="bi bi-plus-lg"></i> Create
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Entity List -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-list-ul"></i> Your Entities</h5>
+            </div>
+            <div class="card-body">
+                <div id="entities-list">
+                    <div class="text-center text-muted py-5">
+                        <div class="spinner-border" role="status"></div>
+                        <p class="mt-2">Loading entities...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function loadStats() {
+        try {
+            const response = await fetch('/api/stats');
+            const data = await response.json();
+
+            document.getElementById('total-articles').textContent = data.total_articles.toLocaleString();
+            document.getElementById('recent-articles').textContent = data.recent_articles.toLocaleString();
+        } catch (error) {
+            console.error('Error loading stats:', error);
+        }
+    }
+
+    async function loadEntities() {
+        try {
+            const response = await fetch('/api/custom-entities');
+            const data = await response.json();
+
+            document.getElementById('entity-count').textContent = data.entities.length;
+
+            const container = document.getElementById('entities-list');
+
+            if (data.entities.length === 0) {
+                container.innerHTML = `
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle"></i> No entities tracked yet. Create your first entity above!
+                    </div>
+                `;
+                return;
+            }
+
+            const categoryIcons = {
+                'Person': '👤',
+                'Organization': '🏢',
+                'Topic': '💬',
+                'Location': '📍',
+                'Custom': '⭐'
+            };
+
+            container.innerHTML = `
+                <div class="row g-3">
+                    ${data.entities.map(entity => `
+                        <div class="col-md-6 col-lg-4">
+                            <div class="card h-100 entity-card ${entity.enabled ? '' : 'opacity-50'}"
+                                 onclick="viewEntityDashboard('${entity.id}')"
+                                 style="cursor: pointer;">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <h5 class="card-title mb-0">
+                                            ${categoryIcons[entity.category] || '⭐'} ${entity.name}
+                                        </h5>
+                                        <div class="dropdown" onclick="event.stopPropagation();">
+                                            <button class="btn btn-sm btn-light" data-bs-toggle="dropdown">
+                                                <i class="bi bi-three-dots-vertical"></i>
+                                            </button>
+                                            <ul class="dropdown-menu">
+                                                <li><a class="dropdown-item" href="#" onclick="viewEntityDashboard('${entity.id}'); return false;">
+                                                    <i class="bi bi-bar-chart"></i> View Dashboard
+                                                </a></li>
+                                                <li><a class="dropdown-item" href="#" onclick="toggleEntity('${entity.id}'); return false;">
+                                                    <i class="bi bi-${entity.enabled ? 'pause' : 'play'}-circle"></i> ${entity.enabled ? 'Disable' : 'Enable'}
+                                                </a></li>
+                                                <li><hr class="dropdown-divider"></li>
+                                                <li><a class="dropdown-item text-danger" href="#" onclick="deleteEntity('${entity.id}'); return false;">
+                                                    <i class="bi bi-trash"></i> Delete
+                                                </a></li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                    <p class="text-muted small mb-2">
+                                        <span class="badge bg-secondary">${entity.category}</span>
+                                    </p>
+                                    <p class="text-muted small mb-0">
+                                        <strong>Searches:</strong> ${entity.search_phrases.join(', ')}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        } catch (error) {
+            console.error('Error loading entities:', error);
+        }
+    }
+
+    async function createEntity(event) {
+        event.preventDefault();
+
+        const name = document.getElementById('entity-name').value;
+        const searchPhrasesRaw = document.getElementById('search-phrases').value;
+        const category = document.getElementById('entity-category').value;
+
+        const searchPhrases = searchPhrasesRaw.split(',').map(s => s.trim()).filter(s => s);
+
+        try {
+            const response = await fetch('/api/custom-entities', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: name,
+                    search_phrases: searchPhrases,
+                    category: category
+                })
+            });
+
+            if (response.ok) {
+                document.getElementById('create-entity-form').reset();
+                loadEntities();
+                TerraIntel.showToast('Entity created successfully!', 'success');
+            } else {
+                TerraIntel.showToast('Failed to create entity', 'danger');
+            }
+        } catch (error) {
+            console.error('Error creating entity:', error);
+            TerraIntel.showToast('Error creating entity', 'danger');
+        }
+    }
+
+    async function toggleEntity(entityId) {
+        try {
+            const response = await fetch(`/api/custom-entities/${entityId}/toggle`, {
+                method: 'POST'
+            });
+            if (response.ok) {
+                loadEntities();
+                TerraIntel.showToast('Entity updated', 'success');
+            }
+        } catch (error) {
+            console.error('Error toggling entity:', error);
+        }
+    }
+
+    async function deleteEntity(entityId) {
+        if (!confirm('Are you sure you want to delete this entity?')) return;
+
+        try {
+            const response = await fetch(`/api/custom-entities/${entityId}`, {
+                method: 'DELETE'
+            });
+            if (response.ok) {
+                loadEntities();
+                TerraIntel.showToast('Entity deleted', 'success');
+            }
+        } catch (error) {
+            console.error('Error deleting entity:', error);
+        }
+    }
+
+    function viewEntityDashboard(entityId) {
+        window.location.href = `/entity/${entityId}`;
+    }
+
+    // Event listeners
+    document.getElementById('create-entity-form').addEventListener('submit', createEntity);
+
+    // Load data
+    loadStats();
+    loadEntities();
+</script>
+{% endblock %}

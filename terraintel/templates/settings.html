@@ -1,0 +1,723 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - TerraIntel{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1 class="display-6">
+                <i class="bi bi-gear"></i>
+                Settings & Configuration
+            </h1>
+            <p class="text-muted">Manage your TerraIntel preferences and data sources</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Data Sources -->
+        <div class="col-lg-6">
+            <div class="card">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <span><i class="bi bi-cloud-download me-2"></i>Data Sources</span>
+                    <span class="badge bg-primary" id="active-sources-count">Loading...</span>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-3">Configure which news sources to fetch from</p>
+
+                    <!-- RSS Feeds -->
+                    <div class="form-check form-switch mb-3 p-3" style="background-color: rgba(59, 130, 246, 0.05); border-radius: 0.5rem;">
+                        <input class="form-check-input" type="checkbox" id="source-rss" checked>
+                        <label class="form-check-label d-flex justify-content-between align-items-center w-100" for="source-rss">
+                            <div>
+                                <strong>RSS Feeds</strong>
+                                <br>
+                                <small class="text-success"><i class="bi bi-check-circle-fill"></i> Free • Unlimited • 80+ sources</small>
+                            </div>
+                            <span class="badge bg-success">Recommended</span>
+                        </label>
+                    </div>
+
+                    <!-- NewsData.io -->
+                    <div class="form-check form-switch mb-3 p-3" style="background-color: rgba(59, 130, 246, 0.05); border-radius: 0.5rem;">
+                        <input class="form-check-input" type="checkbox" id="source-newsdata" checked>
+                        <label class="form-check-label d-flex justify-content-between align-items-center w-100" for="source-newsdata">
+                            <div>
+                                <strong>NewsData.io</strong>
+                                <br>
+                                <small class="text-info"><i class="bi bi-info-circle-fill"></i> Free tier: 200 req/day</small>
+                            </div>
+                            <span class="badge bg-info">Active</span>
+                        </label>
+                    </div>
+
+                    <!-- NewsAPI -->
+                    <div class="form-check form-switch mb-3 p-3" style="background-color: rgba(100, 100, 100, 0.1); border-radius: 0.5rem;">
+                        <input class="form-check-input" type="checkbox" id="source-newsapi">
+                        <label class="form-check-label d-flex justify-content-between align-items-center w-100" for="source-newsapi">
+                            <div>
+                                <strong>NewsAPI</strong>
+                                <br>
+                                <small class="text-warning"><i class="bi bi-exclamation-triangle-fill"></i> Limited: 100 req/day</small>
+                            </div>
+                            <span class="badge bg-secondary">Optional</span>
+                        </label>
+                    </div>
+
+                    <!-- Mediastack -->
+                    <div class="form-check form-switch mb-3 p-3" style="background-color: rgba(100, 100, 100, 0.1); border-radius: 0.5rem;">
+                        <input class="form-check-input" type="checkbox" id="source-mediastack">
+                        <label class="form-check-label d-flex justify-content-between align-items-center w-100" for="source-mediastack">
+                            <div>
+                                <strong>Mediastack</strong>
+                                <br>
+                                <small class="text-muted"><i class="bi bi-slash-circle"></i> Requires API key</small>
+                            </div>
+                            <span class="badge bg-secondary">Optional</span>
+                        </label>
+                    </div>
+
+                    <!-- Guardian -->
+                    <div class="form-check form-switch mb-3 p-3" style="background-color: rgba(100, 100, 100, 0.1); border-radius: 0.5rem;">
+                        <input class="form-check-input" type="checkbox" id="source-guardian">
+                        <label class="form-check-label d-flex justify-content-between align-items-center w-100" for="source-guardian">
+                            <div>
+                                <strong>The Guardian</strong>
+                                <br>
+                                <small class="text-muted"><i class="bi bi-slash-circle"></i> Requires API key</small>
+                            </div>
+                            <span class="badge bg-secondary">Optional</span>
+                        </label>
+                    </div>
+
+                    <div class="alert alert-info mt-3">
+                        <i class="bi bi-lightbulb"></i>
+                        <strong>Tip:</strong> RSS and NewsData.io provide the best full-content extraction with no API limits.
+                    </div>
+                </div>
+            </div>
+
+            <!-- API Keys Configuration -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <i class="bi bi-key me-2"></i>API Keys Configuration
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-3">Configure API keys for premium data sources</p>
+
+                    <!-- NewsAPI Key -->
+                    <div class="mb-3">
+                        <label for="api-key-newsapi" class="form-label d-flex justify-content-between align-items-center">
+                            <span><strong>NewsAPI</strong></span>
+                            <span class="badge bg-secondary" id="status-newsapi">Checking...</span>
+                        </label>
+                        <input type="text" class="form-control" id="api-key-newsapi" placeholder="Enter NewsAPI key">
+                        <small class="text-muted">Get free key at <a href="https://newsapi.org" target="_blank">newsapi.org</a> (100 req/day)</small>
+                    </div>
+
+                    <!-- NewsData.io Key -->
+                    <div class="mb-3">
+                        <label for="api-key-newsdata" class="form-label d-flex justify-content-between align-items-center">
+                            <span><strong>NewsData.io</strong></span>
+                            <span class="badge bg-secondary" id="status-newsdata">Checking...</span>
+                        </label>
+                        <input type="text" class="form-control" id="api-key-newsdata" placeholder="Enter NewsData.io key">
+                        <small class="text-muted">Get free key at <a href="https://newsdata.io" target="_blank">newsdata.io</a> (200 req/day)</small>
+                    </div>
+
+                    <!-- Mediastack Key -->
+                    <div class="mb-3">
+                        <label for="api-key-mediastack" class="form-label d-flex justify-content-between align-items-center">
+                            <span><strong>Mediastack</strong></span>
+                            <span class="badge bg-secondary" id="status-mediastack">Checking...</span>
+                        </label>
+                        <input type="text" class="form-control" id="api-key-mediastack" placeholder="Enter Mediastack key">
+                        <small class="text-muted">Get key at <a href="https://mediastack.com" target="_blank">mediastack.com</a></small>
+                    </div>
+
+                    <!-- Guardian Key -->
+                    <div class="mb-3">
+                        <label for="api-key-guardian" class="form-label d-flex justify-content-between align-items-center">
+                            <span><strong>The Guardian</strong></span>
+                            <span class="badge bg-secondary" id="status-guardian">Checking...</span>
+                        </label>
+                        <input type="text" class="form-control" id="api-key-guardian" placeholder="Enter Guardian API key">
+                        <small class="text-muted">Get free key at <a href="https://open-platform.theguardian.com" target="_blank">theguardian.com</a></small>
+                    </div>
+
+                    <hr class="my-3">
+
+                    <p class="text-muted mb-2"><strong>Optional AI Services</strong></p>
+
+                    <!-- OpenAI Key -->
+                    <div class="mb-3">
+                        <label for="api-key-openai" class="form-label d-flex justify-content-between align-items-center">
+                            <span>OpenAI</span>
+                            <span class="badge bg-secondary" id="status-openai">Checking...</span>
+                        </label>
+                        <input type="password" class="form-control" id="api-key-openai" placeholder="sk-...">
+                        <small class="text-muted">For AI summarization</small>
+                    </div>
+
+                    <!-- Anthropic Key -->
+                    <div class="mb-3">
+                        <label for="api-key-anthropic" class="form-label d-flex justify-content-between align-items-center">
+                            <span>Anthropic (Claude)</span>
+                            <span class="badge bg-secondary" id="status-anthropic">Checking...</span>
+                        </label>
+                        <input type="password" class="form-control" id="api-key-anthropic" placeholder="sk-ant-...">
+                        <small class="text-muted">For AI summarization</small>
+                    </div>
+
+                    <button class="btn btn-primary w-100" id="save-api-keys">
+                        <i class="bi bi-save me-2"></i>Save API Keys
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Topics & Preferences -->
+        <div class="col-lg-6">
+            <div class="card mb-4">
+                <div class="card-header">
+                    <i class="bi bi-tags me-2"></i>Topics of Interest
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-3">Select topics to prioritize in your briefs</p>
+
+                    <div class="row g-2">
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-politics" checked>
+                                <label class="form-check-label" for="topic-politics">Politics</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-defense" checked>
+                                <label class="form-check-label" for="topic-defense">Defense</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-security" checked>
+                                <label class="form-check-label" for="topic-security">Security</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-energy" checked>
+                                <label class="form-check-label" for="topic-energy">Energy</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-economics">
+                                <label class="form-check-label" for="topic-economics">Economics</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-technology">
+                                <label class="form-check-label" for="topic-technology">Technology</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-health">
+                                <label class="form-check-label" for="topic-health">Health</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-environment">
+                                <label class="form-check-label" for="topic-environment">Environment</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="topic-business">
+                                <label class="form-check-label" for="topic-business">Business</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <i class="bi bi-globe me-2"></i>Countries to Monitor
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-3">Select countries for news monitoring</p>
+
+                    <div class="row g-2">
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-us" checked>
+                                <label class="form-check-label" for="country-us">🇺🇸 United States</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-gb" checked>
+                                <label class="form-check-label" for="country-gb">🇬🇧 United Kingdom</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-de">
+                                <label class="form-check-label" for="country-de">🇩🇪 Germany</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-fr">
+                                <label class="form-check-label" for="country-fr">🇫🇷 France</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-cn">
+                                <label class="form-check-label" for="country-cn">🇨🇳 China</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-ru">
+                                <label class="form-check-label" for="country-ru">🇷🇺 Russia</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-jp">
+                                <label class="form-check-label" for="country-jp">🇯🇵 Japan</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-in">
+                                <label class="form-check-label" for="country-in">🇮🇳 India</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="country-au">
+                                <label class="form-check-label" for="country-au">🇦🇺 Australia</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mt-2">
+        <!-- Processing Options -->
+        <div class="col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <i class="bi bi-cpu me-2"></i>Processing Options
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="max-articles" class="form-label">Maximum Articles per Fetch</label>
+                        <input type="number" class="form-control" id="max-articles" value="50" min="10" max="200">
+                        <small class="text-muted">Default: 50 articles per country per fetch</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="brief-size" class="form-label">Brief Size</label>
+                        <input type="number" class="form-control" id="brief-size" value="20" min="5" max="100">
+                        <small class="text-muted">Number of articles to show in daily brief</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="default-hours" class="form-label">Default Lookback Period (hours)</label>
+                        <input type="number" class="form-control" id="default-hours" value="24" min="1" max="168">
+                        <small class="text-muted">How far back to search for articles</small>
+                    </div>
+
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="enable-translation" checked>
+                        <label class="form-check-label" for="enable-translation">
+                            Enable automatic translation
+                        </label>
+                    </div>
+
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="enable-summarization" checked>
+                        <label class="form-check-label" for="enable-summarization">
+                            Enable AI summarization
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Advanced Settings -->
+        <div class="col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <i class="bi bi-sliders me-2"></i>Advanced Settings
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="preferred-language" class="form-label">Preferred Language</label>
+                        <select class="form-select" id="preferred-language">
+                            <option value="en" selected>English</option>
+                            <option value="es">Spanish</option>
+                            <option value="fr">French</option>
+                            <option value="de">German</option>
+                            <option value="zh">Chinese</option>
+                            <option value="ar">Arabic</option>
+                            <option value="ru">Russian</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="db-retention" class="form-label">Database Retention (days)</label>
+                        <input type="number" class="form-control" id="db-retention" value="90" min="7" max="365">
+                        <small class="text-muted">Automatically cleanup articles older than this</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="max-db-size" class="form-label">Max Database Size (MB)</label>
+                        <input type="number" class="form-control" id="max-db-size" value="2048" min="100" max="10000">
+                        <small class="text-muted">Trigger cleanup when database exceeds this size</small>
+                    </div>
+
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="auto-fetch">
+                        <label class="form-check-label" for="auto-fetch">
+                            Enable automatic background fetching
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Save Button -->
+    <div class="row mt-4">
+        <div class="col">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <button class="btn btn-primary btn-lg" id="save-settings">
+                        <i class="bi bi-save me-2"></i>Save Settings
+                    </button>
+                    <button class="btn btn-outline-secondary ms-2" id="reset-settings">
+                        <i class="bi bi-arrow-counterclockwise me-2"></i>Reset to Defaults
+                    </button>
+                </div>
+                <div class="text-muted">
+                    <i class="bi bi-info-circle"></i>
+                    Last saved: <span id="last-saved">Never</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Save settings
+    document.getElementById('save-settings').addEventListener('click', function() {
+        // Collect all settings
+        const settings = {
+            sources: {
+                rss: document.getElementById('source-rss').checked,
+                newsdata: document.getElementById('source-newsdata').checked,
+                newsapi: document.getElementById('source-newsapi').checked,
+                mediastack: document.getElementById('source-mediastack').checked,
+                guardian: document.getElementById('source-guardian').checked
+            },
+            topics: {
+                politics: document.getElementById('topic-politics').checked,
+                defense: document.getElementById('topic-defense').checked,
+                security: document.getElementById('topic-security').checked,
+                energy: document.getElementById('topic-energy').checked,
+                economics: document.getElementById('topic-economics').checked,
+                technology: document.getElementById('topic-technology').checked,
+                health: document.getElementById('topic-health').checked,
+                environment: document.getElementById('topic-environment').checked,
+                business: document.getElementById('topic-business').checked
+            },
+            countries: {
+                us: document.getElementById('country-us').checked,
+                gb: document.getElementById('country-gb').checked,
+                de: document.getElementById('country-de').checked,
+                fr: document.getElementById('country-fr').checked,
+                cn: document.getElementById('country-cn').checked,
+                ru: document.getElementById('country-ru').checked,
+                jp: document.getElementById('country-jp').checked,
+                in: document.getElementById('country-in').checked,
+                au: document.getElementById('country-au').checked
+            },
+            processing: {
+                maxArticles: document.getElementById('max-articles').value,
+                briefSize: document.getElementById('brief-size').value,
+                defaultHours: document.getElementById('default-hours').value,
+                enableTranslation: document.getElementById('enable-translation').checked,
+                enableSummarization: document.getElementById('enable-summarization').checked
+            },
+            advanced: {
+                preferredLanguage: document.getElementById('preferred-language').value,
+                dbRetention: document.getElementById('db-retention').value,
+                maxDbSize: document.getElementById('max-db-size').value,
+                autoFetch: document.getElementById('auto-fetch').checked
+            }
+        };
+
+        // Save to localStorage for now (TODO: save to backend)
+        localStorage.setItem('terraIntelSettings', JSON.stringify(settings));
+
+        // Update last saved time
+        document.getElementById('last-saved').textContent = new Date().toLocaleString();
+
+        // Show success message
+        const btn = this;
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check-circle me-2"></i>Saved!';
+        btn.classList.remove('btn-primary');
+        btn.classList.add('btn-success');
+
+        setTimeout(() => {
+            btn.innerHTML = originalText;
+            btn.classList.remove('btn-success');
+            btn.classList.add('btn-primary');
+        }, 2000);
+    });
+
+    // Reset settings
+    document.getElementById('reset-settings').addEventListener('click', function() {
+        if (confirm('Are you sure you want to reset all settings to defaults?')) {
+            localStorage.removeItem('terraIntelSettings');
+            location.reload();
+        }
+    });
+
+    // Update source display based on API key configuration
+    function updateSourceDisplay(sourceName, isConfigured) {
+        const checkbox = document.getElementById(`source-${sourceName}`);
+        const container = checkbox.closest('.form-check');
+        const badge = container.querySelector('.badge');
+        const smallText = container.querySelector('small');
+
+        if (isConfigured) {
+            // Enable the checkbox
+            checkbox.disabled = false;
+            checkbox.checked = true;
+
+            // Update badge to show "Active"
+            if (badge) {
+                badge.textContent = 'Active';
+                badge.classList.remove('bg-secondary', 'bg-danger');
+                badge.classList.add('bg-success');
+            }
+
+            // Update the small text to show success
+            if (smallText) {
+                const icon = smallText.querySelector('i');
+                if (icon) {
+                    icon.classList.remove('bi-slash-circle', 'bi-exclamation-triangle-fill');
+                    icon.classList.add('bi-check-circle-fill');
+                }
+                smallText.classList.remove('text-muted', 'text-warning');
+                smallText.classList.add('text-success');
+            }
+
+            // Update container background to highlight active
+            container.style.backgroundColor = 'rgba(16, 185, 129, 0.05)';
+        } else {
+            // Keep checkbox disabled if no API key
+            checkbox.disabled = true;
+            checkbox.checked = false;
+
+            // Update badge to show "Requires Key"
+            if (badge) {
+                badge.textContent = 'Requires Key';
+                badge.classList.remove('bg-success', 'bg-info');
+                badge.classList.add('bg-secondary');
+            }
+        }
+    }
+
+    // Load API keys status
+    async function loadAPIKeys() {
+        try {
+            const response = await fetch('/api/config/keys');
+            const keys = await response.json();
+
+            // Update status badges and input fields
+            Object.keys(keys).forEach(keyName => {
+                const statusEl = document.getElementById(`status-${keyName}`);
+                const inputEl = document.getElementById(`api-key-${keyName}`);
+
+                if (statusEl) {
+                    if (keys[keyName].configured) {
+                        statusEl.textContent = 'Configured';
+                        statusEl.classList.remove('bg-secondary', 'bg-danger');
+                        statusEl.classList.add('bg-success');
+
+                        // Show masked key in input as placeholder
+                        if (inputEl) {
+                            inputEl.placeholder = keys[keyName].masked_key;
+                        }
+                    } else {
+                        statusEl.textContent = 'Not Set';
+                        statusEl.classList.remove('bg-success', 'bg-secondary');
+                        statusEl.classList.add('bg-danger');
+                    }
+                }
+            });
+
+            // Update source toggles and badges based on API key availability
+            updateSourceDisplay('newsapi', keys.newsapi && keys.newsapi.configured);
+            updateSourceDisplay('newsdata', keys.newsdata && keys.newsdata.configured);
+            updateSourceDisplay('mediastack', keys.mediastack && keys.mediastack.configured);
+            updateSourceDisplay('guardian', keys.guardian && keys.guardian.configured);
+        } catch (error) {
+            console.error('Error loading API keys:', error);
+        }
+    }
+
+    // Save API keys
+    document.getElementById('save-api-keys').addEventListener('click', async function() {
+        const btn = this;
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-hourglass-split me-2"></i>Saving...';
+        btn.disabled = true;
+
+        const keys = {
+            newsapi: document.getElementById('api-key-newsapi').value,
+            newsdata: document.getElementById('api-key-newsdata').value,
+            mediastack: document.getElementById('api-key-mediastack').value,
+            guardian: document.getElementById('api-key-guardian').value,
+            openai: document.getElementById('api-key-openai').value,
+            anthropic: document.getElementById('api-key-anthropic').value
+        };
+
+        // Remove empty keys
+        Object.keys(keys).forEach(key => {
+            if (!keys[key] || keys[key].trim() === '') {
+                delete keys[key];
+            }
+        });
+
+        try {
+            const response = await fetch('/api/config/keys', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(keys)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                btn.innerHTML = '<i class="bi bi-check-circle me-2"></i>Saved!';
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-success');
+
+                // Reload API keys status
+                await loadAPIKeys();
+
+                // Clear input fields
+                Object.keys(keys).forEach(key => {
+                    const inputEl = document.getElementById(`api-key-${key}`);
+                    if (inputEl) inputEl.value = '';
+                });
+
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.classList.remove('btn-success');
+                    btn.classList.add('btn-primary');
+                    btn.disabled = false;
+                }, 2000);
+            } else {
+                throw new Error('Failed to save API keys');
+            }
+        } catch (error) {
+            console.error('Error saving API keys:', error);
+            btn.innerHTML = '<i class="bi bi-x-circle me-2"></i>Error';
+            btn.classList.remove('btn-primary');
+            btn.classList.add('btn-danger');
+
+            setTimeout(() => {
+                btn.innerHTML = originalText;
+                btn.classList.remove('btn-danger');
+                btn.classList.add('btn-primary');
+                btn.disabled = false;
+            }, 2000);
+        }
+    });
+
+    // Load settings on page load
+    window.addEventListener('DOMContentLoaded', function() {
+        // Load API keys status first
+        loadAPIKeys();
+
+        const savedSettings = localStorage.getItem('terraIntelSettings');
+        if (savedSettings) {
+            const settings = JSON.parse(savedSettings);
+
+            // Load sources
+            if (settings.sources) {
+                Object.keys(settings.sources).forEach(source => {
+                    const el = document.getElementById(`source-${source}`);
+                    if (el) el.checked = settings.sources[source];
+                });
+            }
+
+            // Load topics
+            if (settings.topics) {
+                Object.keys(settings.topics).forEach(topic => {
+                    const el = document.getElementById(`topic-${topic}`);
+                    if (el) el.checked = settings.topics[topic];
+                });
+            }
+
+            // Load countries
+            if (settings.countries) {
+                Object.keys(settings.countries).forEach(country => {
+                    const el = document.getElementById(`country-${country}`);
+                    if (el) el.checked = settings.countries[country];
+                });
+            }
+
+            // Load processing options
+            if (settings.processing) {
+                document.getElementById('max-articles').value = settings.processing.maxArticles;
+                document.getElementById('brief-size').value = settings.processing.briefSize;
+                document.getElementById('default-hours').value = settings.processing.defaultHours;
+                document.getElementById('enable-translation').checked = settings.processing.enableTranslation;
+                document.getElementById('enable-summarization').checked = settings.processing.enableSummarization;
+            }
+
+            // Load advanced settings
+            if (settings.advanced) {
+                document.getElementById('preferred-language').value = settings.advanced.preferredLanguage;
+                document.getElementById('db-retention').value = settings.advanced.dbRetention;
+                document.getElementById('max-db-size').value = settings.advanced.maxDbSize;
+                document.getElementById('auto-fetch').checked = settings.advanced.autoFetch;
+            }
+        }
+
+        // Update active sources count
+        updateActiveSourcesCount();
+    });
+
+    // Update active sources count
+    function updateActiveSourcesCount() {
+        const sources = ['rss', 'newsdata', 'newsapi', 'mediastack', 'guardian'];
+        const activeCount = sources.filter(source => document.getElementById(`source-${source}`).checked).length;
+        document.getElementById('active-sources-count').textContent = `${activeCount} Active`;
+    }
+
+    // Add event listeners to update count when sources change
+    ['rss', 'newsdata', 'newsapi', 'mediastack', 'guardian'].forEach(source => {
+        document.getElementById(`source-${source}`).addEventListener('change', updateActiveSourcesCount);
+    });
+</script>
+{% endblock %}

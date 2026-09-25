@@ -1,0 +1,165 @@
+/* TerraIntel Custom Styles */
+
+:root {
+    --primary-color: #0d6efd;
+    --success-color: #198754;
+    --danger-color: #dc3545;
+    --warning-color: #ffc107;
+    --info-color: #0dcaf0;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: #f8f9fa;
+}
+
+.navbar {
+    box-shadow: 0 2px 4px rgba(0,0,0,.1);
+}
+
+.card {
+    border: none;
+    box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.24);
+    transition: all 0.3s cubic-bezier(.25,.8,.25,1);
+    margin-bottom: 1rem;
+}
+
+.card:hover {
+    box-shadow: 0 14px 28px rgba(0,0,0,.12), 0 10px 10px rgba(0,0,0,.12);
+}
+
+.card-header {
+    background-color: #fff;
+    border-bottom: 2px solid #f8f9fa;
+    font-weight: 600;
+}
+
+.article-card {
+    transition: transform 0.2s;
+}
+
+.article-card:hover {
+    transform: translateY(-2px);
+}
+
+.badge {
+    font-weight: 500;
+    padding: 0.35em 0.65em;
+}
+
+#daemon-status {
+    font-size: 0.875rem;
+    padding: 0.5rem 1rem;
+}
+
+#daemon-status i {
+    font-size: 0.6rem;
+}
+
+.daemon-running {
+    background-color: var(--success-color) !important;
+}
+
+.daemon-stopped {
+    background-color: var(--danger-color) !important;
+}
+
+.table {
+    margin-bottom: 0;
+}
+
+.table th {
+    font-weight: 600;
+    color: #495057;
+    border-bottom: 2px solid #dee2e6;
+}
+
+.modal-content {
+    border: none;
+    box-shadow: 0 5px 15px rgba(0,0,0,.3);
+}
+
+.spinner-border {
+    color: var(--primary-color);
+}
+
+/* Chart containers */
+canvas {
+    max-height: 300px;
+}
+
+/* Stats cards */
+.card-body h2 {
+    color: var(--primary-color);
+    font-weight: 700;
+}
+
+/* Alert badges */
+.alert-type-keyword { background-color: #0d6efd !important; }
+.alert-type-entity { background-color: #198754 !important; }
+.alert-type-topic { background-color: #0dcaf0 !important; }
+.alert-type-volume { background-color: #ffc107 !important; color: #000 !important; }
+.alert-type-sentiment { background-color: #dc3545 !important; }
+
+/* Sentiment badges */
+.sentiment-positive {
+    background-color: var(--success-color) !important;
+}
+
+.sentiment-neutral {
+    background-color: #6c757d !important;
+}
+
+.sentiment-negative {
+    background-color: var(--danger-color) !important;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .card-body h2 {
+        font-size: 1.5rem;
+    }
+
+    .table {
+        font-size: 0.875rem;
+    }
+}
+
+/* Loading states */
+.loading {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+/* Entity sentiment cards */
+.entity-sentiment-card {
+    padding: 15px;
+    border-radius: 8px;
+    background-color: #f8f9fa;
+    transition: all 0.2s ease;
+}
+
+.entity-sentiment-card:hover {
+    background-color: #e9ecef;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    transform: translateY(-2px);
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #555;
+}
