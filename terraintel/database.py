@@ -18,7 +18,7 @@ from .textutil import utcnow
 Base = declarative_base()
 
 # Bump when _migrate_data gains a step.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _json_list(value: Optional[str]) -> list:
@@ -280,6 +280,19 @@ class Story(Base):
     @property
     def topic_list(self) -> List[str]:
         return _json_list(self.topics)
+
+
+class StoryLink(Base):
+    """What the reader said about two stories. See links.py."""
+    __tablename__ = "story_links"
+
+    id = Column(Integer, primary_key=True)
+    story_a = Column(Integer, ForeignKey("stories.id"), nullable=False)  # the lower number
+    story_b = Column(Integer, ForeignKey("stories.id"), nullable=False)
+    kind = Column(String(20), nullable=False)
+    created_at = Column(DateTime, default=utcnow)
+
+    __table_args__ = (Index("ix_story_links_pair", "story_a", "story_b", unique=True), Index("ix_story_links_b", "story_b"))
 
 
 class Run(Base):

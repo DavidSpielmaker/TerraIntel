@@ -26,6 +26,7 @@ terraintel import /path/to/old/TerraIntel
 |---|---|
 | `terraintel run` | Fetch news, group it into stories, make a brief |
 | `terraintel brief` | Show the top stories (`--hours`, `--topic`, `--country`) |
+| `terraintel move`, `together`, `apart` | Correct a grouping (see below) |
 | `terraintel story 123` | Show one story and all its coverage |
 | `terraintel web --open` | Open the dashboard at http://127.0.0.1:5050 |
 | `terraintel schedule on` | Run every day, at 07:00 unless you change `schedule_times` |
@@ -41,13 +42,26 @@ Add `--help` to any of them for details.
 
 PDF export needs `brew install pango` and `"$HOME/Library/Application Support/TerraIntel/app/bin/pip" install weasyprint`.
 
+## When a grouping is wrong
+
+Every correction is saved, and later runs keep it. Most can be undone right after with the Undo button, or later under **Your corrections** on the story's page.
+
+| What is wrong | In the dashboard | In the terminal |
+|---|---|---|
+| An article is in the wrong story | On the story's page choose **Change grouping**, tick the articles, **Move ticked articles**. Or open the article and choose **Wrong story?** | `terraintel move ARTICLE --to STORY`, or `--own` for a new story |
+| Two stories are the same event | **Change grouping**, then **Merge with another story** | `terraintel move` with all its articles |
+| A story does not belong in a shared entry | The **×** next to it | `terraintel apart STORY` |
+| Two stories should share an entry | **Change grouping**, then **Share an entry with** | `terraintel together STORY OTHER` |
+
+You cannot change a grouping during a run, which takes about a minute. The Markdown file of an earlier brief is not changed.
+
 ## How a run works
 
 1. **Fetch.** Every source returns the same kind of record. A source that fails is reported and the rest carry on.
 2. **Read.** New articles get their full text from the page. Outlets that refuse are left alone after three tries.
 3. **Analyze.** Claude returns a structured record per article: English headline and summary, topics, place, names, tone, and a 1–10 significance rating.
 4. **Group.** Articles are compared by their distinctive words. Clear matches become one story; Claude settles the close calls, and has to give the same answer twice.
-5. **Brief.** Stories are ranked by significance, number of outlets, your topics, and age. Claude then finds the ones that belong to one situation, such as an election result and the protests over it, and they share a single entry with each development listed under it. It is asked three times and most answers decide; close calls stay as the last brief had them. Without Claude, or when you filter by topic or country, every story is listed on its own.
+5. **Brief.** Stories are ranked by significance, number of outlets, your topics, and age. Claude then finds the ones that belong to one situation, such as an election result and the protests over it, and they share a single entry with each development listed under it. It is asked three times and most answers decide; close calls stay as the last brief had them. Without Claude, or when you filter by topic or country, every story is listed on its own. What you corrected yourself always wins.
 6. **Alert.** Each alert reports an article once. Scheduled runs end in one notification.
 
 Every run is recorded with its problems, so a silent failure shows up in `terraintel status` and in the dashboard.
@@ -75,6 +89,7 @@ TERRAINTEL_HOME=/tmp/terraintel-dev .venv/bin/terraintel run
 | `terraintel/extract.py` | Article text from web pages |
 | `terraintel/analyze.py`, `ai.py` | What Claude is asked, and how |
 | `terraintel/stories.py` | Grouping and write-ups |
+| `terraintel/links.py`, `regroup.py` | Your corrections to the grouping |
 | `terraintel/brief.py`, `alerts.py`, `watch.py` | What you see |
 | `terraintel/webapp.py`, `templates/`, `static/` | The dashboard |
 | `terraintel/scheduler.py` | The launchd job |

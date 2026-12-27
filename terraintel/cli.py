@@ -141,7 +141,58 @@ def story(story_id):
         console.print()
         for article in found.articles:
             console.print(f"  {_local(article.published_at)}  [cyan]{escape(article.source_name or '')}[/cyan]  "
-                          f"{escape(article.headline)}\n    [dim]{escape(article.url)}[/dim]")
+                          f"{escape(article.headline)}\n    [dim]article {article.id} · {escape(article.url)}[/dim]")
+        console.print("\n[dim]In the wrong story? terraintel move ARTICLE --to STORY, or --own[/dim]")
+
+
+def _correct(change) -> None:
+    """Make one correction, then bring the texts up to date."""
+    from . import regroup
+    from .ai import Claude
+    from .pipeline import AlreadyRunning, exclusive
+    with _database().scope() as session:
+        try:
+            with exclusive():
+                result = change(regroup, session)
+        except AlreadyRunning:
+            _fail("A run is in progress. Try again in a minute.")
+        except regroup.Refused as error:
+            _fail(str(error))
+        with console.status("Rewriting the summaries"):
+            problems = regroup.rewrite(session, Claude.from_settings(Settings(session)), result["rewrite"])
+        for number in dict.fromkeys(result["rewrite"]):
+            found = session.get(Story, number)
+            if found:
+                size = "1 article" if found.article_count == 1 else f"{found.article_count} articles"
+                console.print(f"Story {number}: {escape(found.headline)} [dim]({size})[/dim]")
+        for problem in problems:
+            console.print(f"[yellow]{escape(problem)}[/yellow]")
+
+
+@cli.command()
+@click.argument("article_ids", type=int, nargs=-1, required=True)
+@click.option("--to", "story_id", type=int, help="The story they belong to")
+@click.option("--own", is_flag=True, help="Make them a story of their own")
+def move(article_ids, story_id, own):
+    """Move articles that are in the wrong story. Later runs keep the change."""
+    if own == (story_id is not None):
+        raise click.UsageError("Say where they go: --to STORY or --own")
+    _correct(lambda regroup, session: regroup.move_articles(session, article_ids, story_id))
+
+
+@cli.command()
+@click.argument("story_id", type=int)
+@click.argument("other_id", type=int)
+def together(story_id, other_id):
+    """Show two stories as one entry in the brief from now on."""
+    _correct(lambda regroup, session: regroup.share_entry(session, story_id, other_id))
+
+
+@cli.command()
+@click.argument("story_id", type=int)
+def apart(story_id):
+    """Take a story out of the entry it shares, from now on."""
+    _correct(lambda regroup, session: regroup.leave_entry(session, story_id))
 
 
 @cli.command()

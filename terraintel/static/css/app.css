@@ -55,6 +55,19 @@ label.form-label { display: block; margin-bottom: 6px; }
 .developments li::marker { color: var(--accent); }
 .developments a { color: var(--text); }
 .developments span { color: var(--text-dimmer); }
+.take-out { background: none; border: 0; color: var(--text-dimmer); cursor: pointer; font-size: .72rem; padding: 4px 8px; }
+.take-out:hover, .take-out:focus-visible { color: var(--error); }
+.quiet { background: none; border: 0; padding: 0; font: inherit; color: var(--text-dimmer); cursor: pointer; text-decoration: underline;
+    text-underline-offset: 3px; }
+.quiet:hover { color: var(--accent); }
+.has-tick { position: relative; padding-left: 52px; }
+.tick { position: absolute; left: 20px; top: 24px; width: 18px; height: 18px; accent-color: var(--accent); }
+.choices { display: grid; gap: 8px; }
+.choice { display: block; width: 100%; text-align: left; background: var(--bg-elev-2); color: var(--text); font: inherit;
+    border: 1px solid var(--border); border-radius: 6px; padding: 11px 14px; cursor: pointer; }
+.choice:hover, .choice:focus-visible { border-color: var(--accent); }
+.choice b { display: block; font-weight: 600; }
+.choice span { color: var(--text-dimmer); font-size: .84rem; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; font-size: .82rem; color: var(--text-dimmer); }
 .overview { font-size: 1.03rem; line-height: 1.7; max-width: 85ch; }
 .prose { white-space: pre-line; max-width: 80ch; line-height: 1.7; }
@@ -76,5 +89,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); }
 @media (max-width: 768px) {
     .col-md-2, .col-lg-6 { flex: 0 0 100%; }
     .story { padding: 16px; }
+    .has-tick { padding-left: 46px; }
+    .tick { left: 14px; top: 20px; }
     .table-responsive { overflow-x: auto; }
 }

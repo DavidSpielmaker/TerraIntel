@@ -31,11 +31,13 @@ const outside = (url, ...text) => h('a', {href: url, target: '_blank', rel: 'noo
 const meta = (...facts) => h('div', {class: 'meta'},
     facts.flat().filter(Boolean).map(fact => fact instanceof Node ? fact : h('span', {}, fact)));
 const plural = (n, word, many = word + 's') => `${Number(n).toLocaleString()} ${n === 1 ? word : many}`;
-/* A short list of links to stories that belong together. */
-const storyLinks = stories => h('ul', {class: 'developments'}, stories.map(story => h('li', {},
+/* A short list of links to stories that belong together. `remove` adds a button to take one out. */
+const storyLinks = (stories, remove) => h('ul', {class: 'developments'}, stories.map(story => h('li', {},
     h('a', {href: `/story/${story.id}`}, story.headline),
     h('span', {title: story.outlets.join(', ')},
-        ` ${story.source_count > 1 ? plural(story.source_count, 'outlet') : story.outlets[0]}, ${ago(story.last_published)}`))));
+        ` ${story.source_count > 1 ? plural(story.source_count, 'outlet') : story.outlets[0]}, ${ago(story.last_published)}`),
+    remove && h('button', {class: 'take-out', title: 'Does not belong here: give it an entry of its own',
+        'aria-label': `Take out: ${story.headline}`, onclick: () => remove(story)}, icon('x-lg')))));
 const capital = text => text ? text[0].toUpperCase() + text.slice(1) : '';
 
 function show(target, ...content) {
@@ -59,10 +61,12 @@ async function api(path, options = {}) {
     return data;
 }
 
-function toast(text, bad = false) {
-    const element = h('div', {class: bad ? 'toast bad' : 'toast'}, text);
+/* `undo`, if given, adds a button that calls it. */
+function toast(text, bad = false, undo = null) {
+    const element = h('div', {class: bad ? 'toast bad' : 'toast', role: 'status'}, text,
+        undo && h('button', {class: 'btn btn-sm btn-ghost', onclick: () => { element.remove(); undo(); }}, 'Undo'));
     $('#toasts').append(element);
-    setTimeout(() => element.remove(), bad ? 8000 : 4000);
+    setTimeout(() => element.remove(), undo ? 15000 : bad ? 8000 : 4000);
 }
 
 /* Run something that may fail, and say so if it does. */
@@ -117,7 +121,7 @@ const TONES = {positive: 'success', negative: 'danger', neutral: 'secondary'};
 const toneBadge = s => s && s.overall ? badge(s.overall, TONES[s.overall] || 'secondary') : null;
 
 function articleCard(article) {
-    return h('div', {class: 'story'},
+    return h('div', {class: 'story', 'data-article': article.id},
         h('h3', {}, h('a', {href: '#', onclick: e => { e.preventDefault(); openArticle(article.id); }}, article.title)),
         article.description && h('p', {}, article.description.length > 320 ? article.description.slice(0, 320) + '…' : article.description),
         meta(badge(article.source || 'unknown', 'info'), toneBadge(article.sentiment),
@@ -141,7 +145,9 @@ function openArticle(id) {
                 a.content && h('details', {}, h('summary', {}, 'Full text'), h('p', {class: 'prose text-muted mt-3'}, a.content)),
                 h('div', {class: 'd-flex gap-2'},
                     h('a', {href: a.url, target: '_blank', rel: 'noopener noreferrer', class: 'btn btn-primary'}, 'Open original'),
-                    a.story_id && h('a', {href: `/story/${a.story_id}`, class: 'btn btn-secondary'}, 'See the whole story'))));
+                    a.story_id && h('a', {href: `/story/${a.story_id}`, class: 'btn btn-secondary'}, 'See the whole story'),
+                    a.published_at && h('button', {class: 'btn btn-ghost', onclick: () => moveArticles([a.id], a.story_id)},
+                        a.story_id ? 'Wrong story?' : 'Add to a story'))));
     });
 }
 

@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from collections import Counter
+from contextlib import contextmanager
 from datetime import timedelta
 
 from flask import Flask, abort, g, jsonify, render_template, request
@@ -11,7 +12,8 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import selectinload
 from werkzeug.exceptions import HTTPException
 
-from . import paths, scheduler
+from . import links, paths, regroup, scheduler
+from .ai import Claude
 from .alerts import METHODS, TYPES, create_alert
 from .brief import Entry, top_entries
 from .database import (Alert, AlertTrigger, Article, Brief, Database, Entity, EntityMention, Run, SentimentAnalysis,
@@ -181,7 +183,8 @@ def create_app(db_path=None, local_only: bool = True) -> Flask:
     @app.get("/api/stories/<int:story_id>")
     def one_story(story_id):
         story = find(Story, story_id)
-        latest = g.session.query(Brief).order_by(Brief.id.desc()).first()
+        latest = links.latest_brief(g.session)
+        corrections = links.of(g.session, story_id)
         related = [i for group in (latest.related_list if latest else []) if story_id in group["stories"]
                    for i in group["stories"] if i != story_id]
         names = Counter()
@@ -193,7 +196,63 @@ def create_app(db_path=None, local_only: bool = True) -> Flask:
             "articles": [article_json(a) for a in story.articles],
             "related": [story_json(s) for s in g.session.query(Story).filter(Story.id.in_(related))
                         .order_by(Story.last_published.desc())],
+            "corrections": [{"id": s.id, "headline": s.headline, "kind": corrections[s.id]}
+                            for s in g.session.query(Story).filter(Story.id.in_(corrections)).order_by(Story.id)],
             "entities": [{"id": i, "name": n, "type": t, "articles": c} for (i, n, t), c in names.most_common(15)]})
+
+    # --- Corrections to the grouping. Each is saved at once; the page then asks for new texts. ---
+
+    @contextmanager
+    def correcting():
+        from .pipeline import AlreadyRunning, exclusive
+        try:
+            with exclusive():
+                yield
+        except AlreadyRunning:
+            abort(409, "A run is in progress. Try again in a minute.")
+        except regroup.Refused as error:
+            abort(400, str(error))
+
+    def numbers(values, most: int) -> list:
+        if not isinstance(values, list) or not 0 < len(values) <= most or not all(type(v) is int and v > 0 for v in values):
+            abort(400, "Send a list of numbers")
+        return values
+
+    def one_number(value) -> int:
+        return numbers([value], 1)[0]
+
+    @app.get("/api/stories/find")
+    def find_stories():
+        chosen = [int(i) for i in request.args.get("articles", "").split(",")[:500] if i.isascii() and i.isdigit()]
+        found = regroup.find_stories(g.session, request.args.get("q", "").strip()[:200],
+                                     number("story", 0, 0, 2**31) or None, chosen)
+        return jsonify(stories=[story_json(s) for s in found])
+
+    @app.post("/api/articles/move")
+    def move_articles():
+        data = body()
+        chosen, story_id = numbers(data.get("articles"), 500), data.get("story")
+        with correcting():
+            return jsonify(regroup.move_articles(g.session, chosen, None if story_id is None else one_number(story_id)))
+
+    @app.post("/api/stories/<int:story_id>/entry")
+    def change_entry(story_id):
+        other = body().get("with")
+        with correcting():
+            if other is None:
+                return jsonify(regroup.leave_entry(g.session, story_id))
+            return jsonify(regroup.share_entry(g.session, story_id, one_number(other)))
+
+    @app.delete("/api/stories/<int:story_id>/corrections/<int:other_id>")
+    def forget_correction(story_id, other_id):
+        with correcting():
+            regroup.forget(g.session, story_id, other_id)
+        return jsonify(ok=True)
+
+    @app.post("/api/stories/rewrite")
+    def rewrite():
+        chosen = numbers(body().get("stories"), 50)
+        return jsonify(problems=regroup.rewrite(g.session, Claude.from_settings(Settings(g.session)), chosen))
 
     @app.get("/api/articles")
     def articles():
@@ -398,4 +457,5 @@ def create_app(db_path=None, local_only: bool = True) -> Flask:
 
 
 def serve(host: str = "127.0.0.1", port: int = 5050) -> None:
-    create_app(local_only=host in ("127.0.0.1", "localhost", "::1")).run(host=host, port=port, threaded=True)
+    app = create_app(local_only=host in ("127.0.0.1", "localhost", "::1"))
+    app.run(host=host, port=port, threaded=True, load_dotenv=False)  # else Flask reads the .env of the current folder

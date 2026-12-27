@@ -15,8 +15,10 @@ from enum import Enum
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session, selectinload
 
+from . import links
 from .ai import AIFailed, AIUnavailable, Claude
 from .database import Article, EntityMention, Story
 from .textutil import utcnow, words
@@ -35,7 +37,7 @@ WORKERS = 8
 Vector = Dict[str, float]
 
 
-def _stem(word: str) -> str:
+def stem(word: str) -> str:
     """Fold plurals and common verb endings; enough for matching headlines."""
     for ending in ("ing", "ed", "es", "s"):
         if word.endswith(ending) and len(word) - len(ending) >= 4:
@@ -47,12 +49,12 @@ def terms(article: Article) -> Counter:
     """Weighted words: headline 3x, summary 1x, opening text 1x, names 2x."""
     counts = Counter()
     for word in words(article.headline):
-        counts[_stem(word)] += 3
+        counts[stem(word)] += 3
     for word in words(article.summary_text)[:80]:
-        counts[_stem(word)] += 1
+        counts[stem(word)] += 1
     if not article.analyzed_at:  # Claude's English summary is enough; without it, read on
         for word in words(article.content or "")[:120]:
-            counts[_stem(word)] += 1
+            counts[stem(word)] += 1
     for mention in article.entity_mentions:
         counts["@" + mention.entity.name.casefold()] += 2
     return counts
@@ -87,6 +89,8 @@ class _Group:
         self.total: Vector = defaultdict(float)
         self.first = self.last = None
         self.changed = False
+        self.ids = {story.id} if story else set()  # saved stories folded into this one
+        self.apart = set()                         # saved stories the reader keeps out of it
 
     def add(self, article: Article, vector: Vector) -> None:
         self.articles.append(article)
@@ -206,11 +210,12 @@ def group_articles(session: Session, claude: Optional[Claude] = None, since: Opt
     vectors = Vectors(list(counted.values()))
     weighed = {a.id: vectors.weigh(counted[a.id]) for a in articles}
 
-    grouper, numbers = Grouper(), {}
+    grouper, numbers, apart = Grouper(), {}, links.never_merge(session)
     for article in articles:
         if article.story_id:
             if article.story_id not in numbers:
                 numbers[article.story_id] = grouper.new(article.story)
+                grouper.groups[-1].apart = set(apart.get(article.story_id, ()))
             number = numbers[article.story_id]
             if article.id in reread:
                 grouper.groups[number].changed = True
@@ -237,7 +242,8 @@ def group_articles(session: Session, claude: Optional[Claude] = None, since: Opt
             _merge(grouper, home, one, other, MERGE)
     # Merging may have joined some of these already, or moved a story's articles elsewhere.
     close = dict.fromkeys(tuple(sorted((_root(home, one), _root(home, other)))) for score, one, other in pairs if score < MERGE)
-    close = [(one, other) for one, other in close if one != other][:MAX_QUESTIONS]
+    close = [(one, other) for one, other in close
+             if one != other and not _kept_apart(grouper.groups[one], grouper.groups[other])][:MAX_QUESTIONS]
     if claude and close:
         verdicts = _ask_about_pairs(claude, [
             (_describe_group(grouper.groups[one]), _describe_group(grouper.groups[other])) for one, other in close])
@@ -249,7 +255,8 @@ def group_articles(session: Session, claude: Optional[Claude] = None, since: Opt
     for number, group in enumerate(grouper.groups):
         if home[number] != number or not group.articles:
             if group.story is not None:
-                gone.append(group.story)
+                into = grouper.groups[_root(home, number)].story if home[number] != number else None
+                gone.append((group.story, into))
             continue
         if not group.changed:
             continue
@@ -259,10 +266,11 @@ def group_articles(session: Session, claude: Optional[Claude] = None, since: Opt
             session.add(story)
         for article in group.articles:
             article.story = story
-        _summarize_facts(story, group.articles)
+        summarize_facts(story, group.articles)
         changed.append(story)
     session.flush()  # move the articles before removing the stories they came from
-    for story in gone:
+    for story, into in gone:
+        links.replace_story(session, story.id, into.id if into else None)
         session.expire(story, ["articles"])
         session.delete(story)
     session.commit()
@@ -286,6 +294,10 @@ def _root(home: List[int], number: int) -> int:
     return number
 
 
+def _kept_apart(one: _Group, other: _Group) -> bool:
+    return bool(one.ids & other.apart or other.ids & one.apart)
+
+
 def _merge(grouper: Grouper, home: List[int], one: int, other: int, least: float) -> None:
     """Fold one story into another. The saved one grows; of two saved ones, the larger does.
 
@@ -301,6 +313,8 @@ def _merge(grouper: Grouper, home: List[int], one: int, other: int, least: float
     if standing(one) > standing(other):
         one, other = other, one
     source, target = grouper.groups[one], grouper.groups[other]
+    if _kept_apart(source, target):
+        return
     if min(len(source.articles), len(target.articles)) >= ESTABLISHED:
         least = MERGE
     here, there = _unit(source.total), _unit(target.total)
@@ -314,6 +328,8 @@ def _merge(grouper: Grouper, home: List[int], one: int, other: int, least: float
     for term, weight in source.total.items():
         target.total[term] += weight
     target.first, target.last, target.changed = first, last, True
+    target.ids |= source.ids
+    target.apart |= source.apart
     home[one] = other
 
 
@@ -323,7 +339,7 @@ def _lead(articles: List[Article]) -> Article:
                                         a.significance or 0, len(a.content or "") >= 300, a.published_at))
 
 
-def _summarize_facts(story: Story, articles: List[Article]) -> None:
+def summarize_facts(story: Story, articles: List[Article]) -> None:
     """Fill in what follows from the members alone."""
     lead = _lead(articles)
     topics = Counter()
@@ -423,15 +439,22 @@ def _coverage_note(text: StoryText, story: Story) -> Optional[str]:
     return " ".join(notes[:2]) or None
 
 
-def write_stories(session: Session, claude: Claude, story_ids: List[int]) -> dict:
-    """Have Claude write up changed stories that have more than one report."""
-    stories = (session.query(Story).filter(Story.id.in_(story_ids), Story.article_count > 1)
+def write_stories(session: Session, claude: Claude, story_ids: List[int], only: bool = False) -> dict:
+    """Have Claude write up changed stories that have more than one report.
+
+    Also catches up on recent ones that were never written, unless `only` is set.
+    """
+    due = Story.id.in_(story_ids)
+    if not only:
+        due = or_(due, and_(Story.written_for == 0, Story.last_published >= utcnow() - WINDOW))
+    stories = (session.query(Story).filter(due, Story.article_count > 1)
                .options(selectinload(Story.articles).selectinload(Article.summaries),
                         selectinload(Story.articles).selectinload(Article.translations)).all())
     stories = [s for s in stories if s.article_count != s.written_for]
     stories.sort(key=lambda s: ((s.significance or 0) + 2 * math.log2(1 + s.source_count)), reverse=True)
     stories = stories[:MAX_WRITTEN]
     prompts = [_story_prompt(s) for s in stories]
+    members = [{a.id for a in s.articles} for s in stories]
     written, reasons = 0, Counter()
 
     def ask(prompt: str):
@@ -441,7 +464,9 @@ def write_stories(session: Session, claude: Claude, story_ids: List[int]) -> dic
             return error
 
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        for story, text in zip(stories, pool.map(ask, prompts)):
+        for story, had, text in zip(stories, members, pool.map(ask, prompts)):
+            if had != {i for (i,) in session.query(Article.id).filter(Article.story_id == story.id)}:
+                continue  # the reader regrouped it meanwhile, so this text is about other articles
             if isinstance(text, Exception):
                 reasons[str(text)] += 1
                 continue

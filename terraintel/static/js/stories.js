@@ -5,12 +5,13 @@ function storyRow(story) {
         h('h3', {}, story.developments.length ? story.headline : h('a', {href: `/story/${story.id}`}, story.headline)),
         story.summary && h('p', {}, story.summary),
         story.why_it_matters && h('p', {class: 'why'}, h('b', {}, 'Why it matters: '), story.why_it_matters),
-        story.developments.length > 0 && storyLinks(story.developments),
+        story.developments.length > 0 && storyLinks(story.developments, one => leaveEntry(one.id)),
         meta(badge(story.category), country(story.country),
             h('span', {title: story.outlets.join(', ')},
                 story.source_count > 1 ? plural(story.source_count, 'outlet') : story.outlets[0]),
             story.significance && `Significance ${story.significance}/10`,
-            h('span', {title: when(story.last_published)}, ago(story.last_published))));
+            h('span', {title: when(story.last_published)}, ago(story.last_published)),
+            !story.developments.length && h('a', {class: 'quiet', href: `/story/${story.id}#grouping`}, 'Change grouping')));
 }
 
 const loadStories = () => load('#stories', async () => {
@@ -41,6 +42,7 @@ attempt(async () => {
     $('#country').hidden = filters.story_countries.length === 0;
 });
 for (const id of ['#hours', '#topic', '#country']) $(id).addEventListener('change', loadStories);
+document.addEventListener('regrouped', loadStories);
 document.addEventListener('run-finished', () => { loadStories(); attempt(loadNumbers); });
 loadStories();
 attempt(loadNumbers);

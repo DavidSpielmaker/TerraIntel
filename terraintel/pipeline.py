@@ -32,8 +32,8 @@ class AlreadyRunning(Exception):
 
 
 @contextmanager
-def _lock():
-    """One run at a time. The system releases the lock even if a run is killed."""
+def exclusive():
+    """One run or correction at a time. The system releases the lock even if a run is killed."""
     paths.ensure_home()
     with open(paths.lock_path(), "a") as handle:
         # is_running() holds the lock for an instant, so one refusal does not mean a run.
@@ -87,7 +87,7 @@ def _fetch(settings) -> list:
 
 def run(database: Database, trigger: str = "manual", say: Callable[[str], None] = lambda text: None) -> dict:
     """Do one full run and return a summary. Raises AlreadyRunning."""
-    with _lock():
+    with exclusive():
         if trigger == "scheduled":
             _wait_for_network()
         with database.scope() as session:

@@ -84,7 +84,7 @@ def test_missing_key_is_mentioned(database, session, sources, notices):
 
 def test_only_one_run_at_a_time(database, sources, notices, two_sources):
     assert not pipeline.is_running()
-    with pipeline._lock():
+    with pipeline.exclusive():
         assert pipeline.is_running()
         with pytest.raises(pipeline.AlreadyRunning):
             pipeline.run(database)
@@ -109,7 +109,7 @@ def test_a_run_waits_for_a_check_to_finish():
     fcntl.flock(checking, fcntl.LOCK_SH)
     release = threading.Timer(0.2, checking.close)
     release.start()
-    with pipeline._lock():
+    with pipeline.exclusive():
         assert pipeline.is_running()
     release.join()
 

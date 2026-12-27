@@ -6,12 +6,12 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta, timezone
 from itertools import combinations
-from typing import Collection, Iterable, List, Optional, Tuple
+from typing import Collection, Dict, Iterable, List, Optional, Tuple
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload
 
-from . import paths
+from . import links, paths
 from .ai import AIFailed, AIUnavailable, Claude
 from .database import Article, Brief, Story
 from .textutil import utcnow
@@ -101,7 +101,7 @@ def top_entries(session: Session, settings, hours: Optional[int] = None, limit: 
     limit = limit or settings.brief_stories
     if topic or country:  # a narrower question deserves the separate stories
         return [Entry([s]) for s in top_stories(session, settings, hours, limit, topic, country)]
-    latest = session.query(Brief).order_by(Brief.id.desc()).first()
+    latest = links.latest_brief(session)
     return fold(top_stories(session, settings, hours, EVERY), latest.related_list if latest else [], limit)
 
 
@@ -156,8 +156,10 @@ def _as_prompt(stories: List[Story]) -> str:
 
 
 def _agree(answers: List[List[List[int]]], order: List[int], before: List[List[int]],
-           known: Collection[int] = ()) -> List[List[int]]:
+           known: Collection[int] = (), told: Optional[Dict[Tuple[int, int], bool]] = None) -> List[List[int]]:
     """Settle several answers on which stories belong together. Works on story ids.
+
+    What the reader `told` us about a pair always wins.
 
     Two stories are linked when most answers link them. So that a close call does not flip from one brief to
     the next, one answer keeps together two that the last brief grouped, and only a unanimous one joins two
@@ -175,19 +177,23 @@ def _agree(answers: List[List[List[int]]], order: List[int], before: List[List[i
         return len(answers) if pair[0] in known and pair[1] in known else len(answers) // 2 + 1
 
     linked = {pair for pair, count in votes.items() if count >= needed(pair)}
+    told = told or {}
     groups: List[List[int]] = []
     for story in order:
-        for group in groups:
-            if sum(tuple(sorted((story, other))) in linked for other in group) * 2 > len(group):
-                group.append(story)
-                break
-        else:
+        with_it = [[links.pair(story, other) for other in group] for group in groups]
+        allowed = [i for i, pairs_ in enumerate(with_it) if not any(told.get(p) is False for p in pairs_)]
+        home = next((i for i in allowed if any(told.get(p) for p in with_it[i])), None)
+        if home is None:
+            home = next((i for i in allowed if sum(p in linked for p in with_it[i]) * 2 > len(groups[i])), None)
+        if home is None:
             groups.append([story])
+        else:
+            groups[home].append(story)
     return [group for group in groups if len(group) > 1]
 
 
 def find_related(claude: Claude, stories: List[Story], before: Iterable[List[int]] = (),
-                 known: Collection[int] = ()) -> List[List[int]]:
+                 known: Collection[int] = (), told: Optional[Dict[Tuple[int, int], bool]] = None) -> List[List[int]]:
     """Ask Claude which stories belong together, several times over, and settle on one answer (story ids).
 
     `before` holds the groups in the last brief, and `known` the stories it could have grouped. Numbers that do not match a story are dropped.
@@ -208,7 +214,7 @@ def find_related(claude: Claude, stories: List[Story], before: Iterable[List[int
                for reply in replies if not isinstance(reply, Exception)]
     if not answers:
         raise replies[0]
-    return _agree(answers, [s.id for s in stories], list(before), known)
+    return _agree(answers, [s.id for s in stories], list(before), known, told)
 
 
 def write_entries(claude: Claude, stories: List[Story], groups: List[List[int]]) -> Tuple[List[dict], List[str]]:
@@ -252,16 +258,22 @@ def make_brief(session: Session, settings, claude: Optional[Claude] = None) -> d
     """Save today's brief to the database and as a Markdown file."""
     ranked = top_stories(session, settings, limit=EVERY)
     related, overview, problems = [], None, []
+    told = links.in_brief(session)
+    candidates = ranked[:max(CANDIDATES, settings.brief_stories)]
+    near = {s.id for s in candidates}
+    joined = {i for pair, together in told.items() if together and near & set(pair) for i in pair} - near
+    candidates += [s for s in ranked if s.id in joined]
     if claude and ranked:
-        candidates = ranked[:max(CANDIDATES, settings.brief_stories)]
-        latest = session.query(Brief).order_by(Brief.id.desc()).first()
+        latest = links.latest_brief(session)
         before = [group["stories"] for group in latest.related_list] if latest else []
         known = {s.id for s in candidates if s.created_at <= latest.created_at} if before else ()
         try:
-            groups = find_related(claude, candidates, before, known)
+            groups = find_related(claude, candidates, before, known, told)
             related, problems = write_entries(claude, candidates, groups)
         except (AIFailed, AIUnavailable) as error:
             problems.append(f"Related stories are listed separately: {error}")
+    if not related:  # no answer from Claude, so only what the reader said counts
+        related = [{"stories": ids} for ids in _agree([], [s.id for s in candidates], [], (), told)]
     entries = fold(ranked, related, settings.brief_stories)
     if claude and entries:
         prompt = "\n\n".join(f"{i}. {e.headline}\n{e.summary or ''}" for i, e in enumerate(entries, 1))

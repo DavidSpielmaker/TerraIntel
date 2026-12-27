@@ -155,3 +155,10 @@ def test_spreadsheets_do_not_run_formulas_from_headlines(article, tmp_path):
     book = openpyxl.load_workbook(tmp_path / "a.xlsx")
     assert book.sheetnames == ["Articles", "Entities", "Sentiment", "Metadata"]
     assert all(cell.data_type != "f" for sheet in book for line in sheet for cell in line)
+
+
+def test_keys_are_not_read_from_the_folder_it_starts_in(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(webapp.Flask, "run", lambda _app, **options: seen.update(options))
+    webapp.serve("127.0.0.1", 5099)
+    assert seen["load_dotenv"] is False
