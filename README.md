@@ -1,86 +1,104 @@
 # TerraIntel
 
-A personal news intelligence brief. TerraIntel reads dozens of RSS feeds (which ones depends on your countries and topics) and up to four news APIs, groups articles about the same event into stories, ranks them, and shows you what matters: in the terminal, in a local dashboard, and as a Markdown file each day.
+A personal news brief that runs on your own Mac. Each morning it reads dozens of RSS feeds and up to four news APIs, groups reports of the same event into one story, ranks the stories, and gives you a single page to read: in the terminal, in a local dashboard, and as a Markdown file.
 
-With an Anthropic API key, Claude also translates, summarizes and rates every article, and writes up the main stories. Without one, everything still works with plainer summaries and rougher topics.
+![The TerraIntel dashboard, with an overview of the day and ranked stories](docs/images/dashboard.png)
 
-## Install
+- **One story, many outlets.** Twenty reports of one event become a single entry with a summary, why it matters, and links to every outlet.
+- **Shows where outlets disagree.** When two reports contradict each other on a fact, such as a death toll, the story says who reports what.
+- **Keeps situations together.** Separate developments in one situation share an entry, with each development listed under it.
+- **Correctable.** If a grouping is wrong, move the article. Every later run respects it.
+- **Cheap to run.** Claude Haiku reads and writes for about $0.35 per 1,000 articles.
+- **Yours.** Articles, keys and settings stay in a folder on your computer. There is no account and no server.
 
-Needs Python 3.11 or newer.
+Claude is optional. Without an Anthropic API key everything still works, with plainer summaries and rougher topics.
+
+## Quick start
+
+You need macOS and Python 3.11 or newer.
 
 ```bash
+git clone https://github.com/DavidSpielmaker/TerraIntel.git
+cd TerraIntel
 ./install.sh
 ```
 
-This puts the program and all its data in `~/Library/Application Support/TerraIntel` and adds a `terraintel` command. It has to live outside `~/Documents`, because macOS does not let scheduled jobs read that folder. Run it again after changing the code.
-
-To bring over articles, watchlist and keys from an earlier version (the originals are only read):
+Then, if you want Claude's summaries, save a key from the [Claude Console](https://platform.claude.com/). You are asked for it, and it is not shown:
 
 ```bash
-terraintel import /path/to/old/TerraIntel
+terraintel key anthropic
 ```
 
-## Use
+Fetch the news, then read it:
 
-| Command | What it does |
-|---|---|
-| `terraintel run` | Fetch news, group it into stories, make a brief |
-| `terraintel brief` | Show the top stories (`--hours`, `--topic`, `--country`) |
-| `terraintel move`, `together`, `apart` | Correct a grouping (see below) |
-| `terraintel story 123` | Show one story and all its coverage |
-| `terraintel web --open` | Open the dashboard at http://127.0.0.1:5050 |
-| `terraintel schedule on` | Run every day, at 07:00 unless you change `schedule_times` |
-| `terraintel status` | Show the last run, its problems, and the schedule |
-| `terraintel settings` | Show settings; change one with `settings set NAME VALUE` |
-| `terraintel key anthropic` | Save an API key |
-| `terraintel watch` | Follow people, places and subjects |
-| `terraintel alert` | Get notified about keywords, names, topics or volume |
-| `terraintel export -f xlsx -o news.xlsx --days 7` | Save as Markdown, JSON, CSV, Excel or PDF |
-| `terraintel analyze` | Have Claude read stored articles it has not read yet |
+```bash
+terraintel run
+terraintel web --open
+```
 
-Add `--help` to any of them for details.
+To get a brief every morning at 07:00:
 
-PDF export needs `brew install pango` and `"$HOME/Library/Application Support/TerraIntel/app/bin/pip" install weasyprint`.
+```bash
+terraintel schedule on
+```
 
-## When a grouping is wrong
+**[All commands and dashboard controls](docs/COMMANDS.md)**
 
-Every correction is saved, and later runs keep it. Most can be undone right after with the Undo button, or later under **Your corrections** on the story's page.
-
-| What is wrong | In the dashboard | In the terminal |
-|---|---|---|
-| An article is in the wrong story | On the story's page choose **Change grouping**, tick the articles, **Move ticked articles**. Or open the article and choose **Wrong story?** | `terraintel move ARTICLE --to STORY`, or `--own` for a new story |
-| Two stories are the same event | **Change grouping**, then **Merge with another story** | `terraintel move` with all its articles |
-| A story does not belong in a shared entry | The **×** next to it | `terraintel apart STORY` |
-| Two stories should share an entry | **Change grouping**, then **Share an entry with** | `terraintel together STORY OTHER` |
-
-You cannot change a grouping during a run, which takes about a minute. The Markdown file of an earlier brief is not changed.
+The program and its data are installed to `~/Library/Application Support/TerraIntel`, because macOS does not let scheduled jobs read `~/Documents`. Run `./install.sh` again after changing the code. On Linux the installer uses `~/.local/share/terraintel`, but the daily schedule and desktop notifications are only for macOS.
 
 ## How a run works
 
+```mermaid
+flowchart LR
+    A[RSS feeds and<br>news APIs] --> B[Store new<br>articles]
+    B --> C[Claude reads<br>each one]
+    C --> D[Group into<br>stories]
+    D --> E[Write up<br>and rank]
+    E --> F[Brief, dashboard<br>and alerts]
+    G[Your corrections] --> D
+    G --> E
+```
+
 1. **Fetch.** Every source returns the same kind of record. A source that fails is reported and the rest carry on.
 2. **Read.** New articles get their full text from the page. Outlets that refuse are left alone after three tries.
-3. **Analyze.** Claude returns a structured record per article: English headline and summary, topics, place, names, tone, and a 1–10 significance rating.
-4. **Group.** Articles are compared by their distinctive words. Clear matches become one story; Claude settles the close calls, and has to give the same answer twice.
-5. **Brief.** Stories are ranked by significance, number of outlets, your topics, and age. Claude then finds the ones that belong to one situation, such as an election result and the protests over it, and they share a single entry with each development listed under it. It is asked three times and most answers decide; close calls stay as the last brief had them. Without Claude, or when you filter by topic or country, every story is listed on its own. What you corrected yourself always wins.
+3. **Analyze.** Claude returns a structured record for each article: English headline and summary, topics, place, names, tone, and a significance rating from 1 to 10.
+4. **Group.** Articles are compared by their distinctive words. Clear matches become one story, and Claude settles the close calls.
+5. **Brief.** Stories are ranked by significance, number of outlets, your topics, and age. Claude finds the ones that belong to one situation, and they share an entry.
 6. **Alert.** Each alert reports an article once. Scheduled runs end in one notification.
 
 Every run is recorded with its problems, so a silent failure shows up in `terraintel status` and in the dashboard.
 
+## Design notes
+
+**A model's answer to a hard question varies, so the design does not depend on a single one.** On real news, asking the same close question twice sometimes gave two answers, and a wrong merge once hid a major story inside another. So:
+
+- Two stories merge on Claude's word only if it says yes twice, with the pair shown in both orders. A wrong merge hides a story, while a wrong split only repeats one, so doubt means "keep apart".
+- Which stories share an entry is decided by most of three answers. Close calls stay as the previous brief had them, so entries rarely flicker from day to day.
+- Whatever the reader corrected overrules all of it.
+
+**Cheap work first.** Word statistics (TF-IDF) settle the clear cases for free, and only close calls go to the model.
+
+**Failures are visible.** A source, page or API that fails is recorded and shown, and the run carries on with what it has. Upgrades back up the database first and only ever add to it.
+
+**The dashboard assumes hostile text.** Headlines come from the open web, so pages insert them only as text, under a strict content security policy. It answers only on your own computer, and only its own pages can change anything.
+
 ## Cost
 
-The default model is Claude Haiku 5.5. A real run on 26 December 2026 read 511 articles and wrote up the main stories for $0.17, or about $0.35 per 1,000 articles. At 500–800 articles a day that comes to roughly $5–10 a month. The cost of each run is shown when it ends. `ai_max_articles` caps how many articles one run sends.
+The default model is Claude Haiku 5.5. A real run on 26 December 2026 read 511 articles and wrote up the main stories for $0.17. At 500–800 articles a day that comes to roughly $5–10 a month. Each run shows its cost when it ends, and `ai_max_articles` caps how many articles one run sends.
 
-## Privacy and safety
+## Privacy
 
-The dashboard answers only on your own computer and has no password, so avoid `--host`. Article text is sent to Anthropic when Claude is on. Keys are kept in `.env` in the data folder, readable only by you.
+Article text is sent to Anthropic when Claude is on. Beyond that, TerraIntel only contacts the news sites and APIs it reads, and wherever you choose to send alerts. The dashboard loads its fonts from Google and its icons from jsDelivr. Keys are kept in `.env` in the data folder, readable only by you. The dashboard has no password, so avoid `--host`.
 
 ## Develop
 
 ```bash
 uv venv && uv pip install -e '.[dev]'
-TERRAINTEL_HOME=/tmp/terraintel-dev .venv/bin/terraintel run
 .venv/bin/pytest
+TERRAINTEL_HOME=/tmp/terraintel-dev .venv/bin/terraintel run
 ```
+
+The tests use no network and no keys. `TERRAINTEL_HOME` keeps a development copy away from your real data.
 
 | Path | Purpose |
 |---|---|
@@ -93,5 +111,3 @@ TERRAINTEL_HOME=/tmp/terraintel-dev .venv/bin/terraintel run
 | `terraintel/brief.py`, `alerts.py`, `watch.py` | What you see |
 | `terraintel/webapp.py`, `templates/`, `static/` | The dashboard |
 | `terraintel/scheduler.py` | The launchd job |
-
-Documents about the earlier version are in `docs/archive`.
