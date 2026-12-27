@@ -36,13 +36,23 @@ ENV/
 # Environment variables
 .env
 
-# Database
+# Database, with its backups and working files
 *.db
+*.db-*
+*.db.*
 *.sqlite
 *.sqlite3
 
 # Logs
 *.log
+logs/
+
+# Claude Code
+.claude/settings.local.json
+
+# Tools
+.pytest_cache/
+.ruff_cache/
 
 # OS
 .DS_Store

@@ -5,6 +5,19 @@ from .base_exporter import BaseExporter
 import pandas as pd
 import json
 import os
+import re
+
+_CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
+
+
+def _plain(frame: pd.DataFrame) -> pd.DataFrame:
+    """Keep web text from acting as a spreadsheet formula, and drop characters Excel rejects."""
+    def fix(value):
+        if not isinstance(value, str):
+            return value
+        value = _CONTROL.sub('', value)
+        return "'" + value if value[:1] in ('=', '+', '-', '@') else value
+    return frame.map(fix)
 
 
 class CSVExporter(BaseExporter):
@@ -47,7 +60,7 @@ class CSVExporter(BaseExporter):
             os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
 
             # Write to CSV
-            df.to_csv(output_path, index=False, encoding='utf-8')
+            _plain(df).to_csv(output_path, index=False, encoding='utf-8')
 
             return True
 
@@ -134,17 +147,17 @@ class CSVExporter(BaseExporter):
             with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
                 # Sheet 1: Main article data
                 df_articles = self._build_dataframe(articles, False, True, False, False)
-                df_articles.to_excel(writer, sheet_name='Articles', index=False)
+                _plain(df_articles).to_excel(writer, sheet_name='Articles', index=False)
 
                 # Sheet 2: Entity mentions
                 df_entities = self._build_entities_dataframe(articles)
                 if not df_entities.empty:
-                    df_entities.to_excel(writer, sheet_name='Entities', index=False)
+                    _plain(df_entities).to_excel(writer, sheet_name='Entities', index=False)
 
                 # Sheet 3: Sentiment analysis
                 df_sentiment = self._build_sentiment_dataframe(articles)
                 if not df_sentiment.empty:
-                    df_sentiment.to_excel(writer, sheet_name='Sentiment', index=False)
+                    _plain(df_sentiment).to_excel(writer, sheet_name='Sentiment', index=False)
 
                 # Sheet 4: Metadata
                 df_metadata = pd.DataFrame([metadata])
@@ -161,10 +174,7 @@ class CSVExporter(BaseExporter):
         rows = []
 
         for article in articles:
-            if not article.entity_mentions:
-                continue
-
-            for mention in article.entity_mentions:
+            for mention in getattr(article, 'current_mentions', article.entity_mentions):
                 rows.append({
                     'article_id': article.id,
                     'article_title': article.title[:100],

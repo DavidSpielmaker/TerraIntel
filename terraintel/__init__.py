@@ -1,3 +1,3 @@
-"""TerraIntel - Global local news intelligence platform."""
+"""TerraIntel: a personal news intelligence brief."""
 
-__version__ = '0.1.0'
+__version__ = "0.2.0"

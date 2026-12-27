@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 
-{% block title %}{{ entity_name }} Dashboard - TerraIntel{% endblock %}
+{% block title %}{{ item.name }} Dashboard - TerraIntel{% endblock %}
 
 {% block content %}
 <div class="row mb-4">
     <div class="col-12">
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="/">My Entities</a></li>
-                <li class="breadcrumb-item active">{{ entity_name }}</li>
+                <li class="breadcrumb-item"><a href="/watchlist">Watchlist</a></li>
+                <li class="breadcrumb-item active">{{ item.name }}</li>
             </ol>
         </nav>
         <h1 id="entity-title">
-            <span id="entity-icon"></span> <span id="entity-name">{{ entity_name }}</span>
+<span id="entity-name">{{ item.name }}</span>
         </h1>
-        <p class="text-muted" id="entity-desc">Loading entity details...</p>
+        <p class="text-muted" id="entity-desc" data-id="{{ item.id }}">Tracking: {{ item.phrase_list | join(', ') }}</p>
     </div>
 </div>
 
@@ -65,13 +65,13 @@
                 <h5 class="mb-0"><i class="bi bi-graph-up"></i> Sentiment Over Time</h5>
                 <div class="d-flex gap-2 flex-wrap mt-2 mt-md-0">
                     <!-- Date Range Type -->
-                    <select class="form-select form-select-sm" id="timeline-range-type" style="width: auto;" onchange="toggleDateRangeInputs()">
+                    <select class="form-select form-select-sm" id="timeline-range-type" style="width: auto;">
                         <option value="preset">Quick Range</option>
                         <option value="custom">Custom Range</option>
                     </select>
 
                     <!-- Preset Date Range Filter -->
-                    <select class="form-select form-select-sm" id="timeline-days" style="width: auto;" onchange="updateTimeline()">
+                    <select class="form-select form-select-sm" id="timeline-days" style="width: auto;">
                         <option value="7">Last 7 Days</option>
                         <option value="14">Last 14 Days</option>
                         <option value="30" selected>Last 30 Days</option>
@@ -81,12 +81,12 @@
                     </select>
 
                     <!-- Custom Date Range Inputs -->
-                    <input type="date" class="form-control form-control-sm" id="timeline-start-date" style="width: auto; display: none;" onchange="updateTimeline()">
+                    <input type="date" class="form-control form-control-sm" id="timeline-start-date" style="width: auto; display: none;">
                     <span id="date-separator" style="display: none; align-self: center;">to</span>
-                    <input type="date" class="form-control form-control-sm" id="timeline-end-date" style="width: auto; display: none;" onchange="updateTimeline()">
+                    <input type="date" class="form-control form-control-sm" id="timeline-end-date" style="width: auto; display: none;">
 
                     <!-- Sentiment Type Filter -->
-                    <select class="form-select form-select-sm" id="timeline-sentiment" style="width: auto;" onchange="updateTimeline()">
+                    <select class="form-select form-select-sm" id="timeline-sentiment" style="width: auto;">
                         <option value="all">All Sentiments</option>
                         <option value="positive">Positive Only</option>
                         <option value="neutral">Neutral Only</option>
@@ -94,13 +94,14 @@
                     </select>
 
                     <!-- Source Filter -->
-                    <select class="form-select form-select-sm" id="timeline-source" style="width: auto;" onchange="updateTimeline()">
+                    <select class="form-select form-select-sm" id="timeline-source" style="width: auto;">
                         <option value="all">All Sources</option>
-                        <!-- Sources will be populated dynamically -->
+                        
                     </select>
                 </div>
             </div>
             <div class="card-body">
+                <p class="text-muted" id="no-tone" hidden>No tone data in this period. Claude rates each article's tone once it is set up; older ratings appear under "All Time".</p>
                 <canvas id="sentimentTimeline" height="80"></canvas>
             </div>
         </div>
@@ -115,13 +116,13 @@
                 <h5 class="mb-0"><i class="bi bi-newspaper"></i> Articles Mentioning This Entity</h5>
                 <div class="d-flex gap-2 flex-wrap mt-2 mt-md-0">
                     <!-- Date Range Type -->
-                    <select class="form-select form-select-sm" id="articles-range-type" style="width: auto;" onchange="toggleArticlesDateRangeInputs()">
+                    <select class="form-select form-select-sm" id="articles-range-type" style="width: auto;">
                         <option value="preset">Quick Range</option>
                         <option value="custom">Custom Range</option>
                     </select>
 
                     <!-- Preset Date Range Filter -->
-                    <select class="form-select form-select-sm" id="articles-days" style="width: auto;" onchange="filterArticles()">
+                    <select class="form-select form-select-sm" id="articles-days" style="width: auto;">
                         <option value="7">Last 7 Days</option>
                         <option value="14">Last 14 Days</option>
                         <option value="30" selected>Last 30 Days</option>
@@ -131,547 +132,43 @@
                     </select>
 
                     <!-- Custom Date Range Inputs -->
-                    <input type="date" class="form-control form-control-sm" id="articles-start-date" style="width: auto; display: none;" onchange="filterArticles()">
+                    <input type="date" class="form-control form-control-sm" id="articles-start-date" style="width: auto; display: none;">
                     <span id="articles-date-separator" style="display: none; align-self: center;">to</span>
-                    <input type="date" class="form-control form-control-sm" id="articles-end-date" style="width: auto; display: none;" onchange="filterArticles()">
+                    <input type="date" class="form-control form-control-sm" id="articles-end-date" style="width: auto; display: none;">
 
                     <!-- Sentiment Filter -->
                     <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-sm btn-outline-secondary active" id="filter-all" onclick="filterArticlesBySentiment('all')">
+                        <button type="button" class="btn btn-sm btn-outline-secondary active" id="filter-all" data-tone="all">
                             All
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" onclick="filterArticlesBySentiment('positive')">
+                        <button type="button" class="btn btn-sm btn-outline-success" data-tone="positive">
                             Positive
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="filterArticlesBySentiment('neutral')">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-tone="neutral">
                             Neutral
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="filterArticlesBySentiment('negative')">
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-tone="negative">
                             Negative
                         </button>
                     </div>
 
                     <!-- Source Filter -->
-                    <select class="form-select form-select-sm" id="articles-source" style="width: auto;" onchange="filterArticles()">
+                    <select class="form-select form-select-sm" id="articles-source" style="width: auto;">
                         <option value="all">All Sources</option>
-                        <!-- Sources will be populated dynamically -->
+                        
                     </select>
                 </div>
             </div>
             <div class="card-body">
                 <div id="articles-list">
-                    <div class="text-center text-muted py-5">
-                        <div class="spinner-border" role="status"></div>
-                        <p class="mt-2">Loading articles...</p>
-                    </div>
+                    <p class="text-muted">Loading…</p>
                 </div>
             </div>
         </div>
     </div>
 </div>
-
-<script>
-    const entityId = '{{ entity_id }}';
-    let allArticles = [];
-    let currentFilter = 'all';
-    let sentimentChart = null;
-
-    async function loadEntityData() {
-        try {
-            // Load entity details
-            const entityResponse = await fetch(`/api/custom-entities/${entityId}`);
-            const entity = await entityResponse.json();
-
-            const categoryIcons = {
-                'Person': '👤',
-                'Organization': '🏢',
-                'Topic': '💬',
-                'Location': '📍',
-                'Custom': '⭐'
-            };
-
-            document.getElementById('entity-icon').textContent = categoryIcons[entity.category] || '⭐';
-            document.getElementById('entity-name').textContent = entity.name;
-            document.getElementById('entity-desc').innerHTML = `
-                <span class="badge bg-secondary">${entity.category}</span>
-                Tracking: ${entity.search_phrases.join(', ')}
-            `;
-
-            // Load articles for this entity
-            await loadArticles();
-        } catch (error) {
-            console.error('Error loading entity data:', error);
-        }
-    }
-
-    async function loadArticles() {
-        try {
-            const entityResponse = await fetch(`/api/custom-entities/${entityId}`);
-            const entity = await entityResponse.json();
-
-            // Search for articles matching ANY of the search phrases
-            let matchingArticles = [];
-
-            for (const phrase of entity.search_phrases) {
-                const response = await fetch(`/api/articles?search=${encodeURIComponent(phrase)}&per_page=10000`);
-                const data = await response.json();
-                matchingArticles.push(...data.articles);
-            }
-
-            // Remove duplicates by article ID
-            const uniqueArticlesMap = new Map();
-            matchingArticles.forEach(article => {
-                uniqueArticlesMap.set(article.id, article);
-            });
-
-            allArticles = Array.from(uniqueArticlesMap.values());
-
-            // Calculate metrics
-            const last7Days = new Date();
-            last7Days.setDate(last7Days.getDate() - 7);
-
-            const recentArticles = allArticles.filter(a =>
-                new Date(a.published_at) >= last7Days
-            );
-
-            const positive = allArticles.filter(a => a.sentiment && a.sentiment.overall === 'positive');
-            const negative = allArticles.filter(a => a.sentiment && a.sentiment.overall === 'negative');
-
-            document.getElementById('total-mentions').textContent = allArticles.length;
-            document.getElementById('recent-mentions').textContent = recentArticles.length;
-            document.getElementById('positive-count').textContent = positive.length;
-            document.getElementById('negative-count').textContent = negative.length;
-
-            // Populate source filter
-            populateSourceFilter();
-
-            // Load sentiment timeline
-            loadSentimentTimeline();
-
-            // Display articles with initial filters applied
-            filterArticles();
-        } catch (error) {
-            console.error('Error loading articles:', error);
-        }
-    }
-
-    function populateSourceFilter() {
-        // Get unique sources from all articles
-        const sources = [...new Set(allArticles.map(a => a.source))].sort();
-
-        // Populate timeline source filter
-        const timelineSourceSelect = document.getElementById('timeline-source');
-        timelineSourceSelect.innerHTML = '<option value="all">All Sources</option>';
-
-        // Populate articles source filter
-        const articlesSourceSelect = document.getElementById('articles-source');
-        articlesSourceSelect.innerHTML = '<option value="all">All Sources</option>';
-
-        // Add each source as an option to both dropdowns
-        sources.forEach(source => {
-            if (source) {
-                const timelineOption = document.createElement('option');
-                timelineOption.value = source;
-                timelineOption.textContent = source;
-                timelineSourceSelect.appendChild(timelineOption);
-
-                const articlesOption = document.createElement('option');
-                articlesOption.value = source;
-                articlesOption.textContent = source;
-                articlesSourceSelect.appendChild(articlesOption);
-            }
-        });
-    }
-
-    async function loadSentimentTimeline() {
-        updateTimeline();
-    }
-
-    function toggleDateRangeInputs() {
-        const rangeType = document.getElementById('timeline-range-type').value;
-        const presetSelect = document.getElementById('timeline-days');
-        const startDateInput = document.getElementById('timeline-start-date');
-        const endDateInput = document.getElementById('timeline-end-date');
-        const dateSeparator = document.getElementById('date-separator');
-
-        if (rangeType === 'custom') {
-            // Show custom date inputs, hide preset
-            presetSelect.style.display = 'none';
-            startDateInput.style.display = 'block';
-            endDateInput.style.display = 'block';
-            dateSeparator.style.display = 'block';
-
-            // Set default values if not set
-            if (!endDateInput.value) {
-                const today = new Date();
-                endDateInput.value = today.toISOString().split('T')[0];
-            }
-            if (!startDateInput.value) {
-                const thirtyDaysAgo = new Date();
-                thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-                startDateInput.value = thirtyDaysAgo.toISOString().split('T')[0];
-            }
-        } else {
-            // Show preset, hide custom date inputs
-            presetSelect.style.display = 'block';
-            startDateInput.style.display = 'none';
-            endDateInput.style.display = 'none';
-            dateSeparator.style.display = 'none';
-        }
-
-        updateTimeline();
-    }
-
-    function updateTimeline() {
-        // Get filter values
-        const rangeType = document.getElementById('timeline-range-type').value;
-        const sentimentFilter = document.getElementById('timeline-sentiment').value;
-        const sourceFilter = document.getElementById('timeline-source').value;
-
-        // Calculate date range based on type
-        let startDate, endDate;
-
-        if (rangeType === 'custom') {
-            // Use custom date range
-            const startDateValue = document.getElementById('timeline-start-date').value;
-            const endDateValue = document.getElementById('timeline-end-date').value;
-
-            if (!startDateValue || !endDateValue) {
-                console.log('Custom dates not set, defaulting to preset');
-                // Fall back to preset if custom dates aren't set
-                document.getElementById('timeline-range-type').value = 'preset';
-                toggleDateRangeInputs();
-                return;
-            }
-
-            startDate = new Date(startDateValue);
-            startDate.setHours(0, 0, 0, 0);
-            endDate = new Date(endDateValue);
-            endDate.setHours(23, 59, 59, 999);
-        } else {
-            // Use preset range
-            const days = parseInt(document.getElementById('timeline-days').value);
-            endDate = new Date();
-            endDate.setHours(23, 59, 59, 999);
-
-            if (days === 0) {
-                // All Time - find the oldest article date
-                if (allArticles.length > 0) {
-                    const dates = allArticles.map(a => new Date(a.published_at)).sort((a, b) => a - b);
-                    startDate = new Date(dates[0]);
-                    startDate.setHours(0, 0, 0, 0);
-                } else {
-                    // No articles, default to 30 days
-                    startDate = new Date(endDate);
-                    startDate.setDate(startDate.getDate() - 30);
-                    startDate.setHours(0, 0, 0, 0);
-                }
-            } else {
-                startDate = new Date(endDate);
-                startDate.setDate(startDate.getDate() - days);
-                startDate.setHours(0, 0, 0, 0);
-            }
-        }
-
-        // Filter articles based on criteria
-        let filteredArticles = allArticles.filter(a => {
-            const articleDate = new Date(a.published_at);
-            return articleDate >= startDate && articleDate <= endDate;
-        });
-
-        // Filter by source if not "all"
-        if (sourceFilter !== 'all') {
-            filteredArticles = filteredArticles.filter(a => a.source === sourceFilter);
-        }
-
-        // Create date map for ALL days in range (even if no data)
-        const dateMap = {};
-        const allDates = [];
-
-        // Generate all dates in range
-        for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
-            const dateStr = new Date(d).toISOString().split('T')[0];
-            allDates.push(dateStr);
-            dateMap[dateStr] = { positive: 0, neutral: 0, negative: 0 };
-        }
-
-        // Populate date map with article data
-        filteredArticles.forEach(article => {
-            const date = new Date(article.published_at).toISOString().split('T')[0];
-            if (dateMap[date] && article.sentiment) {
-                dateMap[date][article.sentiment.overall]++;
-            }
-        });
-
-        // Create timeline data based on sentiment filter
-        let datasets = [];
-
-        if (sentimentFilter === 'all' || sentimentFilter === 'positive') {
-            datasets.push({
-                label: 'Positive',
-                data: allDates.map(d => dateMap[d].positive),
-                borderColor: 'rgba(16, 185, 129, 1)',
-                backgroundColor: 'rgba(16, 185, 129, 0.2)',
-                tension: 0.3,
-                hidden: sentimentFilter !== 'all' && sentimentFilter !== 'positive'
-            });
-        }
-
-        if (sentimentFilter === 'all' || sentimentFilter === 'neutral') {
-            datasets.push({
-                label: 'Neutral',
-                data: allDates.map(d => dateMap[d].neutral),
-                borderColor: 'rgba(148, 163, 184, 1)',
-                backgroundColor: 'rgba(148, 163, 184, 0.2)',
-                tension: 0.3,
-                hidden: sentimentFilter !== 'all' && sentimentFilter !== 'neutral'
-            });
-        }
-
-        if (sentimentFilter === 'all' || sentimentFilter === 'negative') {
-            datasets.push({
-                label: 'Negative',
-                data: allDates.map(d => dateMap[d].negative),
-                borderColor: 'rgba(239, 68, 68, 1)',
-                backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                tension: 0.3,
-                hidden: sentimentFilter !== 'all' && sentimentFilter !== 'negative'
-            });
-        }
-
-        // Create chart
-        const ctx = document.getElementById('sentimentTimeline').getContext('2d');
-        if (sentimentChart) sentimentChart.destroy();
-
-        sentimentChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: allDates.map(d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })),
-                datasets: datasets
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        labels: {
-                            color: '#f1f5f9'
-                        }
-                    },
-                    tooltip: {
-                        mode: 'index',
-                        intersect: false,
-                        backgroundColor: 'rgba(30, 41, 59, 0.95)',
-                        titleColor: '#f1f5f9',
-                        bodyColor: '#cbd5e1',
-                        borderColor: '#475569',
-                        borderWidth: 1
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        title: {
-                            display: true,
-                            text: 'Number of Articles',
-                            color: '#cbd5e1',
-                            font: {
-                                size: 12,
-                                weight: '500'
-                            }
-                        },
-                        ticks: {
-                            color: '#94a3b8',
-                            precision: 0,
-                            stepSize: 1
-                        },
-                        grid: {
-                            color: 'rgba(71, 85, 105, 0.3)'
-                        }
-                    },
-                    x: {
-                        ticks: {
-                            color: '#94a3b8',
-                            maxRotation: 45,
-                            minRotation: 0
-                        },
-                        grid: {
-                            color: 'rgba(71, 85, 105, 0.2)'
-                        }
-                    }
-                },
-                interaction: {
-                    mode: 'nearest',
-                    axis: 'x',
-                    intersect: false
-                }
-            }
-        });
-    }
-
-    function displayArticles(articles) {
-        const container = document.getElementById('articles-list');
-
-        if (articles.length === 0) {
-            container.innerHTML = '<div class="alert alert-info">No articles found</div>';
-            return;
-        }
-
-        container.innerHTML = articles.slice(0, 50).map(article => {
-            const sentimentBadge = article.sentiment ?
-                `<span class="badge bg-${article.sentiment.overall === 'positive' ? 'success' : article.sentiment.overall === 'negative' ? 'danger' : 'secondary'}">
-                    ${article.sentiment.overall}
-                </span>` : '';
-
-            return `
-                <div class="card mb-3">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <h5 class="card-title mb-0">
-                                <a href="${article.url}" target="_blank">${article.title}</a>
-                            </h5>
-                            ${sentimentBadge}
-                        </div>
-                        <p class="card-text text-muted">${article.description || 'No description available'}</p>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <span class="badge bg-info">${article.source}</span>
-                                ${article.country ? `<span class="badge bg-secondary">${article.country.toUpperCase()}</span>` : ''}
-                            </div>
-                            <small class="text-muted">${new Date(article.published_at).toLocaleString()}</small>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        if (articles.length > 50) {
-            container.innerHTML += `<div class="alert alert-info">Showing 50 of ${articles.length} articles</div>`;
-        }
-
-        // Add filter summary
-        const withSentiment = articles.filter(a => a.sentiment).length;
-        const withoutSentiment = articles.length - withSentiment;
-
-        if (withoutSentiment > 0) {
-            const summaryHtml = `
-                <div class="alert alert-warning mt-3">
-                    <i class="bi bi-info-circle"></i>
-                    <strong>Note:</strong> ${withoutSentiment} of ${articles.length} articles don't have sentiment analysis yet.
-                    ${withSentiment > 0 ? `Showing sentiment for ${withSentiment} articles.` : 'Run sentiment analysis to populate sentiment data.'}
-                </div>
-            `;
-            container.innerHTML += summaryHtml;
-        }
-    }
-
-    function toggleArticlesDateRangeInputs() {
-        const rangeType = document.getElementById('articles-range-type').value;
-        const presetSelect = document.getElementById('articles-days');
-        const startDateInput = document.getElementById('articles-start-date');
-        const endDateInput = document.getElementById('articles-end-date');
-        const dateSeparator = document.getElementById('articles-date-separator');
-
-        if (rangeType === 'custom') {
-            // Show custom date inputs, hide preset
-            presetSelect.style.display = 'none';
-            startDateInput.style.display = 'block';
-            endDateInput.style.display = 'block';
-            dateSeparator.style.display = 'block';
-
-            // Set default values if not set
-            if (!endDateInput.value) {
-                const today = new Date();
-                endDateInput.value = today.toISOString().split('T')[0];
-            }
-            if (!startDateInput.value) {
-                const thirtyDaysAgo = new Date();
-                thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-                startDateInput.value = thirtyDaysAgo.toISOString().split('T')[0];
-            }
-        } else {
-            // Show preset, hide custom date inputs
-            presetSelect.style.display = 'block';
-            startDateInput.style.display = 'none';
-            endDateInput.style.display = 'none';
-            dateSeparator.style.display = 'none';
-        }
-
-        filterArticles();
-    }
-
-    function filterArticlesBySentiment(sentiment) {
-        currentFilter = sentiment;
-
-        // Update button states
-        document.querySelectorAll('.btn-group button').forEach(btn => {
-            btn.classList.remove('active');
-        });
-        event.target.classList.add('active');
-
-        filterArticles();
-    }
-
-    function filterArticles() {
-        // Get filter values
-        const rangeType = document.getElementById('articles-range-type').value;
-        const sourceFilter = document.getElementById('articles-source').value;
-
-        // Start with all articles
-        let filteredArticles = allArticles;
-
-        // Filter by date range
-        if (rangeType === 'custom') {
-            // Use custom date range
-            const startDateValue = document.getElementById('articles-start-date').value;
-            const endDateValue = document.getElementById('articles-end-date').value;
-
-            if (startDateValue && endDateValue) {
-                const startDate = new Date(startDateValue);
-                startDate.setHours(0, 0, 0, 0);
-                const endDate = new Date(endDateValue);
-                endDate.setHours(23, 59, 59, 999);
-
-                filteredArticles = filteredArticles.filter(a => {
-                    const articleDate = new Date(a.published_at);
-                    return articleDate >= startDate && articleDate <= endDate;
-                });
-            }
-        } else {
-            // Use preset range
-            const days = parseInt(document.getElementById('articles-days').value);
-
-            // Filter by date range if not "All Time"
-            if (days > 0) {
-                const cutoffDate = new Date();
-                cutoffDate.setDate(cutoffDate.getDate() - days);
-
-                filteredArticles = filteredArticles.filter(a => {
-                    const articleDate = new Date(a.published_at);
-                    return articleDate >= cutoffDate;
-                });
-            }
-        }
-
-        // Filter by sentiment
-        if (currentFilter === 'positive') {
-            filteredArticles = filteredArticles.filter(a => a.sentiment && a.sentiment.overall === 'positive');
-        } else if (currentFilter === 'neutral') {
-            filteredArticles = filteredArticles.filter(a => a.sentiment && a.sentiment.overall === 'neutral');
-        } else if (currentFilter === 'negative') {
-            filteredArticles = filteredArticles.filter(a => a.sentiment && a.sentiment.overall === 'negative');
-        }
-
-        // Filter by source
-        if (sourceFilter !== 'all') {
-            filteredArticles = filteredArticles.filter(a => a.source === sourceFilter);
-        }
-
-        displayArticles(filteredArticles);
-    }
-
-    // Load data on page load
-    loadEntityData();
-</script>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/entity.js') }}"></script>
 {% endblock %}

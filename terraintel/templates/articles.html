@@ -1,244 +1,34 @@
 {% extends "base.html" %}
-
 {% block title %}Articles - TerraIntel{% endblock %}
-
 {% block content %}
-<div class="row mb-4">
-    <div class="col-12">
-        <h1><i class="bi bi-newspaper"></i> Articles</h1>
+<h1><i class="bi bi-newspaper"></i> Articles</h1>
+<div class="card mb-4">
+    <div class="card-body">
+        <form id="filters" class="row g-3">
+            <div class="col-md-4"><input type="search" class="form-control" name="search" placeholder="Search headlines…" aria-label="Search"></div>
+            <div class="col-md-2"><select class="form-select" name="topic" aria-label="Topic"><option value="">All topics</option></select></div>
+            <div class="col-md-2"><select class="form-select" name="country" aria-label="Country"><option value="">All countries</option></select></div>
+            <div class="col-md-2">
+                <select class="form-select" name="sentiment" aria-label="Tone">
+                    <option value="">Any tone</option>
+                    <option value="positive">Positive</option>
+                    <option value="neutral">Neutral</option>
+                    <option value="negative">Negative</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select class="form-select" name="days" aria-label="Period">
+                    <option value="">All time</option>
+                    <option value="1">Last 24 hours</option>
+                    <option value="7">Last 7 days</option>
+                    <option value="30">Last 30 days</option>
+                </select>
+            </div>
+        </form>
     </div>
 </div>
-
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-body">
-                <form id="filter-form" class="row g-3">
-                    <div class="col-md-4">
-                        <input type="text" class="form-control" id="search" placeholder="Search articles...">
-                    </div>
-                    <div class="col-md-2">
-                        <select class="form-select" id="country">
-                            <option value="">All Countries</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <select class="form-select" id="sentiment">
-                            <option value="">All Sentiments</option>
-                            <option value="positive">Positive</option>
-                            <option value="neutral">Neutral</option>
-                            <option value="negative">Negative</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <select class="form-select" id="days">
-                            <option value="">All Time</option>
-                            <option value="1">Last 24 Hours</option>
-                            <option value="7">Last 7 Days</option>
-                            <option value="30">Last 30 Days</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <button type="submit" class="btn btn-primary w-100">
-                            <i class="bi bi-search"></i> Search
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-body">
-                <div id="articles-list">
-                    <div class="text-center text-muted py-5">
-                        <div class="spinner-border" role="status"></div>
-                        <p class="mt-2">Loading articles...</p>
-                    </div>
-                </div>
-                <nav id="pagination" class="mt-4"></nav>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Article Detail Modal -->
-<div class="modal fade" id="articleModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="articleModalTitle"></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body" id="articleModalBody">
-                <div class="text-center py-5">
-                    <div class="spinner-border" role="status"></div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <a id="articleLink" href="#" target="_blank" class="btn btn-primary">
-                    <i class="bi bi-box-arrow-up-right"></i> Open Article
-                </a>
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<script>
-    let currentPage = 1;
-    let currentFilters = {};
-
-    async function loadArticles(page = 1) {
-        currentPage = page;
-        const params = new URLSearchParams({ page, per_page: 20, ...currentFilters });
-
-        try {
-            const response = await fetch(`/api/articles?${params}`);
-            const data = await response.json();
-
-            displayArticles(data.articles);
-            displayPagination(data);
-        } catch (error) {
-            console.error('Error loading articles:', error);
-            document.getElementById('articles-list').innerHTML =
-                '<div class="alert alert-danger">Error loading articles</div>';
-        }
-    }
-
-    function displayArticles(articles) {
-        const container = document.getElementById('articles-list');
-
-        if (articles.length === 0) {
-            container.innerHTML = '<div class="alert alert-info">No articles found</div>';
-            return;
-        }
-
-        container.innerHTML = articles.map(article => {
-            const sentiment = article.sentiment ?
-                `<span class="badge bg-${article.sentiment.overall === 'positive' ? 'success' : article.sentiment.overall === 'negative' ? 'danger' : 'secondary'}">
-                    ${article.sentiment.overall}
-                </span>` : '';
-
-            return `
-                <div class="card mb-3 article-card" style="cursor: pointer;" onclick="viewArticle(${article.id})">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <h5 class="card-title mb-0">${article.title}</h5>
-                            ${sentiment}
-                        </div>
-                        <p class="card-text text-muted small mb-2">${article.description || 'No description available'}</p>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <span class="badge bg-info">${article.source}</span>
-                                ${article.country ? `<span class="badge bg-secondary">${article.country.toUpperCase()}</span>` : ''}
-                            </div>
-                            <small class="text-muted">${new Date(article.published_at).toLocaleString()}</small>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join('');
-    }
-
-    function displayPagination(data) {
-        const container = document.getElementById('pagination');
-
-        if (data.pages <= 1) {
-            container.innerHTML = '';
-            return;
-        }
-
-        let html = '<ul class="pagination justify-content-center">';
-
-        // Previous
-        html += `<li class="page-item ${data.page === 1 ? 'disabled' : ''}">
-            <a class="page-link" href="#" onclick="loadArticles(${data.page - 1}); return false;">Previous</a>
-        </li>`;
-
-        // Pages
-        for (let i = 1; i <= Math.min(data.pages, 10); i++) {
-            html += `<li class="page-item ${i === data.page ? 'active' : ''}">
-                <a class="page-link" href="#" onclick="loadArticles(${i}); return false;">${i}</a>
-            </li>`;
-        }
-
-        // Next
-        html += `<li class="page-item ${data.page === data.pages ? 'disabled' : ''}">
-            <a class="page-link" href="#" onclick="loadArticles(${data.page + 1}); return false;">Next</a>
-        </li>`;
-
-        html += '</ul>';
-        container.innerHTML = html;
-    }
-
-    async function viewArticle(articleId) {
-        const modal = new bootstrap.Modal(document.getElementById('articleModal'));
-        modal.show();
-
-        document.getElementById('articleModalBody').innerHTML =
-            '<div class="text-center py-5"><div class="spinner-border" role="status"></div></div>';
-
-        try {
-            const response = await fetch(`/api/articles/${articleId}`);
-            const article = await response.json();
-
-            document.getElementById('articleModalTitle').textContent = article.title;
-            document.getElementById('articleLink').href = article.url;
-
-            let html = `
-                <div class="mb-3">
-                    <p><strong>Source:</strong> ${article.source}</p>
-                    ${article.author ? `<p><strong>Author:</strong> ${article.author}</p>` : ''}
-                    <p><strong>Published:</strong> ${new Date(article.published_at).toLocaleString()}</p>
-                    ${article.country ? `<p><strong>Country:</strong> ${article.country.toUpperCase()}</p>` : ''}
-                </div>
-
-                ${article.description ? `<p class="lead">${article.description}</p>` : ''}
-
-                ${article.content ? `<div class="mb-3">${article.content.substring(0, 500)}...</div>` : ''}
-
-                ${article.sentiment ? `
-                    <div class="mb-3">
-                        <h6>Sentiment Analysis</h6>
-                        <p>Overall: <span class="badge bg-${article.sentiment.overall === 'positive' ? 'success' : article.sentiment.overall === 'negative' ? 'danger' : 'secondary'}">
-                            ${article.sentiment.overall}
-                        </span> (Score: ${article.sentiment.score.toFixed(2)})</p>
-                    </div>
-                ` : ''}
-
-                ${article.entities && article.entities.length > 0 ? `
-                    <div class="mb-3">
-                        <h6>Entities</h6>
-                        ${article.entities.map(e => `<span class="badge bg-info me-1">${e.name} (${e.type})</span>`).join('')}
-                    </div>
-                ` : ''}
-            `;
-
-            document.getElementById('articleModalBody').innerHTML = html;
-        } catch (error) {
-            console.error('Error loading article:', error);
-            document.getElementById('articleModalBody').innerHTML =
-                '<div class="alert alert-danger">Error loading article details</div>';
-        }
-    }
-
-    // Filter form
-    document.getElementById('filter-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        currentFilters = {
-            search: document.getElementById('search').value,
-            country: document.getElementById('country').value,
-            sentiment: document.getElementById('sentiment').value,
-            days: document.getElementById('days').value
-        };
-        loadArticles(1);
-    });
-
-    // Load initial articles
-    loadArticles();
-</script>
+<p class="text-muted mb-3" id="total"></p>
+<div class="card" id="articles"></div>
+<nav id="pager" aria-label="Pages"></nav>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/articles.js') }}"></script>{% endblock %}

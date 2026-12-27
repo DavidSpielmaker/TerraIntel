@@ -204,9 +204,10 @@ class MarkdownExporter(BaseExporter):
             lines.append("#### Sentiment Analysis")
             lines.append("")
             overall = sentiment.get('overall', 'neutral').capitalize()
-            score = sentiment.get('score', 0)
-            confidence = sentiment.get('confidence', 0)
-            lines.append(f"**Overall Sentiment:** {overall} (Score: {score:.2f}, Confidence: {confidence:.2f})")
+            score = sentiment.get('score') or 0
+            confidence = sentiment.get('confidence')
+            note = f"Score: {score:.2f}" + (f", Confidence: {confidence:.2f}" if confidence is not None else "")
+            lines.append(f"**Overall Sentiment:** {overall} ({note})")
 
             # Entity-specific sentiments
             if sentiment.get('entity_sentiments'):

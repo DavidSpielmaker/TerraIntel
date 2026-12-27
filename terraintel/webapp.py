@@ -1,635 +1,401 @@
-"""Flask web application for TerraIntel dashboard."""
+"""The dashboard: a local web app over the database."""
 
-import os
 import json
-from datetime import datetime, timedelta
-from typing import Optional
-
-from flask import Flask, render_template, jsonify, request, send_from_directory
-from sqlalchemy import func, desc, or_
-
-from .database import DatabaseManager, Article, Alert, AlertTrigger, Entity, EntityMention, SentimentAnalysis
-from .daemon import TerraIntelDaemon
-from .alert_engine import AlertEngine
-
-
-def create_app(db_path='terraintel.db'):
-    """Create and configure the Flask application."""
-    app = Flask(__name__,
-                template_folder='templates',
-                static_folder='static')
-
-    app.config['db_path'] = db_path
-    app.config['SECRET_KEY'] = 'terraintel-secret-key-change-in-production'
-
-    # Initialize database
-    db = DatabaseManager(db_path)
-    daemon = TerraIntelDaemon(db_path=db_path)
-
-    # Routes
-    @app.route('/')
-    def index():
-        """Main page - Entity management."""
-        return render_template('index.html')
-
-    @app.route('/entity/<entity_id>')
-    def entity_dashboard(entity_id):
-        """Entity-specific dashboard."""
-        from .custom_entities import CustomEntity
-        ce = CustomEntity(db_path)
-        entity = ce.get_entity(entity_id)
-        if not entity:
-            return "Entity not found", 404
-        return render_template('entity_dashboard.html',
-                             entity_id=entity_id,
-                             entity_name=entity['name'])
-
-    @app.route('/articles')
-    def articles_page():
-        """Articles listing page."""
-        return render_template('articles.html')
-
-    @app.route('/alerts')
-    def alerts_page():
-        """Alerts management page."""
-        return render_template('alerts.html')
-
-    @app.route('/entities')
-    def entities_page():
-        """Entities tracking page."""
-        return render_template('entities.html')
-
-    @app.route('/settings')
-    def settings_page():
-        """Settings and configuration page."""
-        return render_template('settings.html')
-
-    # API Endpoints
-
-    # Custom Entity API Endpoints
-    @app.route('/api/custom-entities', methods=['GET'])
-    def api_custom_entities_list():
-        """Get all custom entities."""
-        from .custom_entities import CustomEntity
-        ce = CustomEntity(db_path)
-        entities = ce.list_entities()
-        return jsonify({'entities': entities})
-
-    @app.route('/api/custom-entities', methods=['POST'])
-    def api_custom_entities_create():
-        """Create a new custom entity."""
-        from .custom_entities import CustomEntity
-        ce = CustomEntity(db_path)
-        data = request.json
-        entity = ce.create_entity(
-            name=data['name'],
-            search_phrases=data['search_phrases'],
-            category=data.get('category', 'Custom'),
-            description=data.get('description', '')
-        )
-        return jsonify(entity)
-
-    @app.route('/api/custom-entities/<entity_id>', methods=['GET'])
-    def api_custom_entities_get(entity_id):
-        """Get a specific custom entity."""
-        from .custom_entities import CustomEntity
-        ce = CustomEntity(db_path)
-        entity = ce.get_entity(entity_id)
-        if not entity:
-            return jsonify({'error': 'Entity not found'}), 404
-        return jsonify(entity)
-
-    @app.route('/api/custom-entities/<entity_id>/toggle', methods=['POST'])
-    def api_custom_entities_toggle(entity_id):
-        """Toggle entity enabled/disabled."""
-        from .custom_entities import CustomEntity
-        ce = CustomEntity(db_path)
-        enabled = ce.toggle_entity(entity_id)
-        return jsonify({'success': True, 'enabled': enabled})
-
-    @app.route('/api/custom-entities/<entity_id>', methods=['DELETE'])
-    def api_custom_entities_delete(entity_id):
-        """Delete a custom entity."""
-        from .custom_entities import CustomEntity
-        ce = CustomEntity(db_path)
-        ce.delete_entity(entity_id)
-        return jsonify({'success': True})
-
-    @app.route('/api/stats')
-    def api_stats():
-        """Get dashboard statistics."""
-        session = db.get_session()
-
-        try:
-            # Total articles
-            total_articles = session.query(Article).count()
-
-            # Articles in last 24h
-            yesterday = datetime.utcnow() - timedelta(hours=24)
-            recent_articles = session.query(Article).filter(
-                Article.published_at >= yesterday
-            ).count()
-
-            # Active alerts
-            active_alerts = session.query(Alert).filter(Alert.enabled == True).count()
-
-            # Total entities
-            total_entities = session.query(Entity).count()
-
-            # Articles by country (top 10)
-            country_stats = session.query(
-                Article.country,
-                func.count(Article.id).label('count')
-            ).filter(
-                Article.country.isnot(None)
-            ).group_by(
-                Article.country
-            ).order_by(
-                desc('count')
-            ).limit(10).all()
-
-            # Recent trigger history
-            recent_triggers = session.query(AlertTrigger).order_by(
-                desc(AlertTrigger.triggered_at)
-            ).limit(10).all()
-
-            triggers_data = []
-            for trigger in recent_triggers:
-                alert = session.query(Alert).filter_by(id=trigger.alert_id).first()
-                triggers_data.append({
-                    'id': trigger.id,
-                    'alert_name': alert.name if alert else 'Unknown',
-                    'triggered_at': trigger.triggered_at.isoformat(),
-                    'article_count': len(json.loads(trigger.article_ids)),
-                    'reason': trigger.trigger_reason,
-                    'delivered': trigger.delivered
-                })
-
-            # Top entities by recent mentions (last 7 days)
-            week_ago = datetime.utcnow() - timedelta(days=7)
-            top_entities = session.query(
-                Entity.id,
-                Entity.name,
-                Entity.entity_type,
-                func.count(EntityMention.id).label('recent_mentions')
-            ).join(
-                EntityMention
-            ).join(
-                Article
-            ).filter(
-                Article.published_at >= week_ago
-            ).group_by(
-                Entity.id, Entity.name, Entity.entity_type
-            ).order_by(
-                desc('recent_mentions')
-            ).limit(10).all()
-
-            # Entity-specific sentiment tracking (top 5 entities with sentiment)
-            entity_sentiment = []
-            for entity in top_entities[:5]:
-                # Get articles mentioning this entity with sentiment
-                articles_with_sentiment = session.query(
-                    SentimentAnalysis.overall_sentiment,
-                    func.count(SentimentAnalysis.id).label('count')
-                ).join(
-                    Article
-                ).join(
-                    EntityMention
-                ).filter(
-                    EntityMention.entity_id == entity.id,
-                    Article.published_at >= week_ago
-                ).group_by(
-                    SentimentAnalysis.overall_sentiment
-                ).all()
-
-                sentiment_breakdown = {s[0]: s[1] for s in articles_with_sentiment}
-                total_sentiment_articles = sum(sentiment_breakdown.values())
-
-                if total_sentiment_articles > 0:
-                    entity_sentiment.append({
-                        'entity_id': entity.id,
-                        'entity_name': entity.name,
-                        'entity_type': entity.entity_type,
-                        'total_mentions': entity.recent_mentions,
-                        'sentiment_breakdown': sentiment_breakdown,
-                        'positive': sentiment_breakdown.get('positive', 0),
-                        'neutral': sentiment_breakdown.get('neutral', 0),
-                        'negative': sentiment_breakdown.get('negative', 0)
-                    })
-
-            return jsonify({
-                'total_articles': total_articles,
-                'recent_articles': recent_articles,
-                'active_alerts': active_alerts,
-                'total_entities': total_entities,
-                'countries': [{'name': c[0], 'count': c[1]} for c in country_stats],
-                'recent_triggers': triggers_data,
-                'top_entities': [{
-                    'id': e.id,
-                    'name': e.name,
-                    'type': e.entity_type,
-                    'recent_mentions': e.recent_mentions
-                } for e in top_entities],
-                'entity_sentiment': entity_sentiment
-            })
-
-        finally:
-            session.close()
-
-    @app.route('/api/articles')
-    def api_articles():
-        """Get articles with filtering and pagination."""
-        session = db.get_session()
-
-        try:
-            # Pagination
-            page = request.args.get('page', 1, type=int)
-            per_page = request.args.get('per_page', 20, type=int)
-            # Allow up to 10000 articles for entity searches
-            per_page = min(per_page, 10000)
-
-            # Filters
-            country = request.args.get('country')
-            search = request.args.get('search')
-            days = request.args.get('days', type=int)
-            sentiment = request.args.get('sentiment')
-
-            query = session.query(Article)
-
-            # Apply filters
-            if country:
-                query = query.filter(Article.country == country.lower())
-
-            if search:
-                query = query.filter(
-                    or_(
-                        Article.title.ilike(f'%{search}%'),
-                        Article.description.ilike(f'%{search}%'),
-                        Article.content.ilike(f'%{search}%')
-                    )
-                )
-
-            if days:
-                cutoff = datetime.utcnow() - timedelta(days=days)
-                query = query.filter(Article.published_at >= cutoff)
-
-            if sentiment:
-                query = query.join(SentimentAnalysis).filter(
-                    SentimentAnalysis.overall_sentiment == sentiment
-                )
-
-            # Get total count
-            total = query.count()
-
-            # Order and paginate
-            query = query.order_by(desc(Article.published_at))
-            articles = query.limit(per_page).offset((page - 1) * per_page).all()
-
-            # Format articles
-            articles_data = []
-            for article in articles:
-                sentiment_data = None
-                if article.sentiment:
-                    sentiment_data = {
-                        'overall': article.sentiment.overall_sentiment,
-                        'score': article.sentiment.sentiment_score
-                    }
-
-                articles_data.append({
-                    'id': article.id,
-                    'title': article.title,
-                    'description': article.description,
-                    'source': article.source_name,
-                    'url': article.url,
-                    'published_at': article.published_at.isoformat() if article.published_at else None,
-                    'country': article.country,
-                    'sentiment': sentiment_data
-                })
-
-            return jsonify({
-                'articles': articles_data,
-                'total': total,
-                'page': page,
-                'per_page': per_page,
-                'pages': (total + per_page - 1) // per_page
-            })
-
-        finally:
-            session.close()
-
-    @app.route('/api/articles/<int:article_id>')
-    def api_article_detail(article_id):
-        """Get detailed article information."""
-        session = db.get_session()
-
-        try:
-            article = session.query(Article).filter_by(id=article_id).first()
-
-            if not article:
-                return jsonify({'error': 'Article not found'}), 404
-
-            # Get entities
-            entity_mentions = session.query(EntityMention, Entity).join(
-                Entity
-            ).filter(
-                EntityMention.article_id == article_id
-            ).all()
-
-            entities_data = [
-                {
-                    'name': entity.name,
-                    'type': entity.entity_type,
-                    'mention_count': mention.mention_count,
-                    'prominence': mention.prominence
-                }
-                for mention, entity in entity_mentions
-            ]
-
-            # Get sentiment
-            sentiment_data = None
-            if article.sentiment:
-                sentiment_data = {
-                    'overall': article.sentiment.overall_sentiment,
-                    'score': article.sentiment.sentiment_score,
-                    'confidence': article.sentiment.confidence,
-                    'subjectivity': article.sentiment.subjectivity
-                }
-
-            return jsonify({
-                'id': article.id,
-                'title': article.title,
-                'description': article.description,
-                'content': article.content,
-                'source': article.source_name,
-                'author': article.author,
-                'url': article.url,
-                'published_at': article.published_at.isoformat() if article.published_at else None,
-                'country': article.country,
-                'state': article.state,
-                'city': article.city,
-                'category': article.category,
-                'topics': json.loads(article.topics) if article.topics else [],
-                'entities': entities_data,
-                'sentiment': sentiment_data
-            })
-
-        finally:
-            session.close()
-
-    @app.route('/api/alerts')
-    def api_alerts():
-        """Get all alerts."""
-        session = db.get_session()
-
-        try:
-            alerts = session.query(Alert).order_by(desc(Alert.created_at)).all()
-
-            alerts_data = []
-            for alert in alerts:
-                conditions = json.loads(alert.conditions) if alert.conditions else {}
-
-                alerts_data.append({
-                    'id': alert.id,
-                    'name': alert.name,
-                    'type': alert.alert_type,
-                    'enabled': alert.enabled,
-                    'conditions': conditions,
-                    'country': alert.country,
-                    'delivery_method': alert.delivery_method,
-                    'trigger_count': alert.trigger_count or 0,
-                    'last_triggered': alert.last_triggered.isoformat() if alert.last_triggered else None,
-                    'created_at': alert.created_at.isoformat()
-                })
-
-            return jsonify({'alerts': alerts_data})
-
-        finally:
-            session.close()
-
-    @app.route('/api/alerts/<int:alert_id>/triggers')
-    def api_alert_triggers(alert_id):
-        """Get trigger history for an alert."""
-        session = db.get_session()
-
-        try:
-            triggers = session.query(AlertTrigger).filter_by(
-                alert_id=alert_id
-            ).order_by(
-                desc(AlertTrigger.triggered_at)
-            ).limit(50).all()
-
-            triggers_data = []
-            for trigger in triggers:
-                triggers_data.append({
-                    'id': trigger.id,
-                    'triggered_at': trigger.triggered_at.isoformat(),
-                    'article_count': len(json.loads(trigger.article_ids)),
-                    'article_ids': json.loads(trigger.article_ids),
-                    'reason': trigger.trigger_reason,
-                    'delivered': trigger.delivered,
-                    'error': trigger.delivery_error
-                })
-
-            return jsonify({'triggers': triggers_data})
-
-        finally:
-            session.close()
-
-    @app.route('/api/alerts/<int:alert_id>/toggle', methods=['POST'])
-    def api_alert_toggle(alert_id):
-        """Toggle alert enabled/disabled."""
-        session = db.get_session()
-
-        try:
-            alert = session.query(Alert).filter_by(id=alert_id).first()
-
-            if not alert:
-                return jsonify({'error': 'Alert not found'}), 404
-
-            alert.enabled = not alert.enabled
-            session.commit()
-
-            return jsonify({
-                'success': True,
-                'enabled': alert.enabled
-            })
-
-        finally:
-            session.close()
-
-    @app.route('/api/entities')
-    def api_entities():
-        """Get entities with statistics."""
-        session = db.get_session()
-
-        try:
-            # Pagination
-            page = request.args.get('page', 1, type=int)
-            per_page = request.args.get('per_page', 50, type=int)
-
-            # Filters
-            entity_type = request.args.get('type')
-            search = request.args.get('search')
-
-            query = session.query(Entity)
-
-            if entity_type:
-                query = query.filter(Entity.entity_type == entity_type.upper())
-
-            if search:
-                query = query.filter(Entity.name.ilike(f'%{search}%'))
-
-            # Get total
-            total = query.count()
-
-            # Order by article count
-            query = query.order_by(desc(Entity.article_count))
-            entities = query.limit(per_page).offset((page - 1) * per_page).all()
-
-            entities_data = []
-            for entity in entities:
-                entities_data.append({
-                    'id': entity.id,
-                    'name': entity.name,
-                    'type': entity.entity_type,
-                    'article_count': entity.article_count,
-                    'total_mentions': entity.total_mentions,
-                    'first_seen': entity.first_seen.isoformat(),
-                    'last_seen': entity.last_seen.isoformat()
-                })
-
-            return jsonify({
-                'entities': entities_data,
-                'total': total,
-                'page': page,
-                'per_page': per_page,
-                'pages': (total + per_page - 1) // per_page
-            })
-
-        finally:
-            session.close()
-
-    @app.route('/api/daemon/status')
-    def api_daemon_status():
-        """Get daemon status."""
-        status = daemon.status()
-        if status['running']:
-            config = daemon.get_config()
-            status['config'] = config
-        return jsonify(status)
-
-    @app.route('/api/daemon/start', methods=['POST'])
-    def api_daemon_start():
-        """Start the daemon."""
-        status = daemon.status()
-        if status['running']:
-            return jsonify({'error': 'Daemon already running'}), 400
-
-        success = daemon.start()
-        return jsonify({'success': success})
-
-    @app.route('/api/daemon/stop', methods=['POST'])
-    def api_daemon_stop():
-        """Stop the daemon."""
-        success = daemon.stop()
-        return jsonify({'success': success})
-
-    @app.route('/api/config/keys', methods=['GET'])
-    def api_config_keys():
-        """Get API key configuration status."""
-        from .config import Config
-        config = Config()
-
-        keys_status = {
-            'newsapi': {
-                'configured': bool(config.newsapi_key),
-                'masked_key': f"{config.newsapi_key[:8]}...{config.newsapi_key[-4:]}" if config.newsapi_key else None
-            },
-            'newsdata': {
-                'configured': bool(config.newsdata_key),
-                'masked_key': f"{config.newsdata_key[:8]}...{config.newsdata_key[-4:]}" if config.newsdata_key else None
-            },
-            'mediastack': {
-                'configured': bool(config.mediastack_key),
-                'masked_key': f"{config.mediastack_key[:8]}...{config.mediastack_key[-4:]}" if config.mediastack_key else None
-            },
-            'guardian': {
-                'configured': bool(config.guardian_key),
-                'masked_key': f"{config.guardian_key[:8]}...{config.guardian_key[-4:]}" if config.guardian_key else None
-            },
-            'openai': {
-                'configured': bool(config.openai_key),
-                'masked_key': f"{config.openai_key[:8]}...{config.openai_key[-4:]}" if config.openai_key else None
-            },
-            'anthropic': {
-                'configured': bool(config.anthropic_key),
-                'masked_key': f"{config.anthropic_key[:8]}...{config.anthropic_key[-4:]}" if config.anthropic_key else None
-            },
-            'deepl': {
-                'configured': bool(config.deepl_key),
-                'masked_key': f"{config.deepl_key[:8]}...{config.deepl_key[-4:]}" if config.deepl_key else None
-            }
+import subprocess
+import sys
+from collections import Counter
+from datetime import timedelta
+
+from flask import Flask, abort, g, jsonify, render_template, request
+from sqlalchemy import func, or_
+from sqlalchemy.orm import selectinload
+from werkzeug.exceptions import HTTPException
+
+from . import paths, scheduler
+from .alerts import METHODS, TYPES, create_alert
+from .brief import Entry, top_entries
+from .database import (Alert, AlertTrigger, Article, Brief, Database, Entity, EntityMention, Run, SentimentAnalysis,
+                       Story, WatchItem, WatchMatch)
+from .settings import API_KEYS, FIELDS, MODELS, SOURCE_NAMES, TOPICS, SettingError, Settings, api_key, save_api_key
+from .textutil import iso_z, norm_country, utcnow
+from .watch import CATEGORIES, add_item
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+POLICY = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
+          "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+          "font-src https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data:; "
+          "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+
+
+# --- How each thing looks as JSON ---
+
+
+def _sentiment(article):
+    s = article.sentiment
+    return {"overall": s.overall_sentiment, "score": s.sentiment_score} if s else None
+
+
+def article_json(article: Article, full: bool = False) -> dict:
+    data = {
+        "id": article.id, "title": article.headline, "url": article.url, "source": article.source_name,
+        "author": article.author, "description": article.summary_text, "published_at": iso_z(article.published_at),
+        "country": article.country, "event_country": article.event_country, "category": article.category,
+        "topics": article.topic_list, "sentiment": _sentiment(article), "story_id": article.story_id,
+    }
+    if full:
+        data |= {
+            "original_title": article.title if article.title != article.headline else None,
+            "language": article.detected_language, "content": article.content, "state": article.state, "city": article.city,
+            "significance": article.significance, "analyzed_by": article.analyzed_by,
+            "entities": [{"id": m.entity.id, "name": m.entity.name, "type": m.entity.entity_type, "mentions": m.mention_count}
+                         for m in sorted(article.current_mentions, key=lambda m: -(m.prominence or 0)) if m.entity],
         }
+    return data
 
-        return jsonify(keys_status)
 
-    @app.route('/api/config/keys', methods=['POST'])
-    def api_config_keys_update():
-        """Update API keys in .env file."""
-        import os
-        from pathlib import Path
+def story_json(story: Story) -> dict:
+    outlets = list(dict.fromkeys(a.source_name for a in story.articles))
+    return {
+        "id": story.id, "headline": story.headline, "summary": story.summary, "why_it_matters": story.why_it_matters,
+        "coverage_note": story.coverage_note, "category": story.category, "topics": story.topic_list,
+        "country": story.country, "significance": story.significance, "article_count": story.article_count,
+        "source_count": story.source_count, "outlets": outlets[:8], "first_published": iso_z(story.first_published),
+        "last_published": iso_z(story.last_published),
+    }
 
-        data = request.json
-        env_path = Path('.env')
 
-        # Read current .env file
-        env_lines = []
-        if env_path.exists():
-            with open(env_path, 'r') as f:
-                env_lines = f.readlines()
+def entry_json(entry: Entry) -> dict:
+    """An entry in the list of stories. `developments` is filled when it holds more than one."""
+    outlets = list(dict.fromkeys(a.source_name for a in entry.articles))
+    return story_json(entry.stories[0]) | {
+        "headline": entry.headline, "summary": entry.summary, "why_it_matters": entry.why_it_matters,
+        "coverage_note": entry.coverage_note, "topics": entry.topic_list, "significance": entry.significance,
+        "article_count": entry.article_count, "source_count": entry.source_count, "outlets": outlets[:8],
+        "first_published": iso_z(entry.first_published), "last_published": iso_z(entry.last_published),
+        "developments": [story_json(s) for s in entry.stories] if len(entry.stories) > 1 else [],
+    }
 
-        # Map of key names to env var names
-        key_mapping = {
-            'newsapi': 'NEWSAPI_KEY',
-            'newsdata': 'NEWSDATA_API_KEY',
-            'mediastack': 'MEDIASTACK_API_KEY',
-            'guardian': 'GUARDIAN_API_KEY',
-            'openai': 'OPENAI_API_KEY',
-            'anthropic': 'ANTHROPIC_API_KEY',
-            'deepl': 'DEEPL_API_KEY'
-        }
 
-        # Update or add keys
-        for key_name, env_var in key_mapping.items():
-            if key_name in data and data[key_name]:
-                key_value = data[key_name].strip()
-                if key_value:
-                    # Find and update existing key
-                    found = False
-                    for i, line in enumerate(env_lines):
-                        if line.startswith(f"{env_var}="):
-                            env_lines[i] = f"{env_var}={key_value}\n"
-                            found = True
-                            break
+def alert_json(alert: Alert) -> dict:
+    return {"id": alert.id, "name": alert.name, "type": alert.alert_type, "conditions": json.loads(alert.conditions or "{}"),
+            "country": alert.country, "delivery_method": alert.delivery_method, "enabled": alert.enabled,
+            "trigger_count": alert.trigger_count or 0, "last_triggered": iso_z(alert.last_triggered)}
 
-                    # Add new key if not found
-                    if not found:
-                        env_lines.append(f"{env_var}={key_value}\n")
 
-        # Write back to .env file
-        with open(env_path, 'w') as f:
-            f.writelines(env_lines)
+def run_json(run: Run) -> dict:
+    details = run.detail_dict
+    return {"id": run.id, "started_at": iso_z(run.started_at), "finished_at": iso_z(run.finished_at),
+            "trigger": run.trigger, "status": run.status, "stage": run.stage, "new_articles": run.new_articles or 0,
+            "stories_updated": run.stories_updated or 0, "problems": run.problem_list,
+            "sources": details.get("sources", []), "claude": details.get("claude")}
 
-        # Reload environment variables
-        from dotenv import load_dotenv
-        load_dotenv(override=True)
 
-        return jsonify({'success': True, 'message': 'API keys updated successfully'})
+_FOR_LISTS = (selectinload(Article.summaries), selectinload(Article.translations), selectinload(Article.sentiment))
+
+
+def create_app(db_path=None, local_only: bool = True) -> Flask:
+    app = Flask(__name__)
+    app.json.sort_keys = False
+    app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
+    database = Database(db_path)
+    database.prepare()
+
+    @app.before_request
+    def guard():
+        # Checking Host stops other sites from reaching this one through DNS tricks.
+        host = request.host.rsplit(":", 1)[0] if not request.host.endswith("]") else request.host
+        if local_only and host.lower() not in LOCAL_HOSTS:
+            abort(403, "This dashboard only answers on this computer")
+        # Browsers will not send this header across sites, so other pages cannot change anything here.
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-TerraIntel") != "1":
+            abort(403, "Request not allowed")
+        g.session = database.session()
+
+    @app.teardown_request
+    def close(_error):
+        session = g.pop("session", None)
+        if session:
+            session.close()
+
+    @app.after_request
+    def headers(response):
+        response.headers["Content-Security-Policy"] = POLICY
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    @app.errorhandler(Exception)
+    def failed(error):
+        code = error.code if isinstance(error, HTTPException) else 500
+        message = error.description if isinstance(error, HTTPException) else "Something went wrong"
+        if code == 500:
+            app.logger.exception("request failed")
+        if request.path.startswith("/api/"):
+            return jsonify(error=message), code
+        return render_template("error.html", code=code, message=message), code
+
+    def body() -> dict:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            abort(400, "Send a JSON object")
+        return data
+
+    def number(name: str, default: int, low: int, high: int) -> int:
+        try:
+            return max(low, min(high, int(request.args.get(name, default))))
+        except ValueError:
+            abort(400, f"{name} must be a number")
+
+    def find(model, key):
+        return g.session.get(model, key) or abort(404, "Not found")
+
+    # --- Pages ---
+
+    @app.get("/")
+    def stories_page():
+        return render_template("index.html")
+
+    @app.get("/story/<int:story_id>")
+    def story_page(story_id):
+        return render_template("story.html", story=find(Story, story_id))
+
+    @app.get("/entity/<item_id>")
+    def watch_page(item_id):
+        return render_template("entity_dashboard.html", item=find(WatchItem, item_id))
+
+    for name in ("articles", "watchlist", "entities", "alerts", "settings"):
+        app.add_url_rule(f"/{name}", f"{name}_page", lambda name=name: render_template(f"{name}.html"))
+
+    # --- Stories and articles ---
+
+    @app.get("/api/stories")
+    def stories():
+        topic = request.args.get("topic") or None
+        found = top_entries(g.session, Settings(g.session), hours=number("hours", 24, 1, 720),
+                            limit=number("limit", 40, 1, 200), topic=topic if topic in TOPICS else None,
+                            country=norm_country(request.args.get("country")))
+        latest = g.session.query(Brief).order_by(Brief.id.desc()).first()
+        return jsonify(stories=[entry_json(e) for e in found],
+                       overview=latest.overview if latest else None, overview_at=iso_z(latest.created_at) if latest else None)
+
+    @app.get("/api/stories/<int:story_id>")
+    def one_story(story_id):
+        story = find(Story, story_id)
+        latest = g.session.query(Brief).order_by(Brief.id.desc()).first()
+        related = [i for group in (latest.related_list if latest else []) if story_id in group["stories"]
+                   for i in group["stories"] if i != story_id]
+        names = Counter()
+        for article in story.articles:
+            for mention in article.current_mentions:
+                if mention.entity and mention.entity.origin:
+                    names[mention.entity.id, mention.entity.name, mention.entity.entity_type] += 1
+        return jsonify(story_json(story) | {
+            "articles": [article_json(a) for a in story.articles],
+            "related": [story_json(s) for s in g.session.query(Story).filter(Story.id.in_(related))
+                        .order_by(Story.last_published.desc())],
+            "entities": [{"id": i, "name": n, "type": t, "articles": c} for (i, n, t), c in names.most_common(15)]})
+
+    @app.get("/api/articles")
+    def articles():
+        query = g.session.query(Article)
+        if text := request.args.get("search", "").strip()[:200]:
+            query = query.filter(or_(Article.title.icontains(text, autoescape=True),
+                                     Article.description.icontains(text, autoescape=True)))
+        if country := norm_country(request.args.get("country")):
+            query = query.filter(or_(Article.event_country == country, Article.country == country))
+        if (topic := request.args.get("topic")) in TOPICS:
+            query = query.filter(Article.topics.like(f'%"{topic}"%'))
+        if tone := request.args.get("sentiment"):
+            query = query.join(SentimentAnalysis).filter(SentimentAnalysis.overall_sentiment == tone)
+        if days := number("days", 0, 0, 3650):
+            query = query.filter(Article.published_at >= utcnow() - timedelta(days=days))
+        if entity := number("entity", 0, 0, 2**31):
+            query = query.filter(Article.entity_mentions.any(EntityMention.entity_id == entity))
+        page, size = number("page", 1, 1, 100000), number("per_page", 20, 1, 100)
+        total = query.count()
+        rows = query.options(*_FOR_LISTS).order_by(Article.published_at.desc()).offset((page - 1) * size).limit(size)
+        return jsonify(articles=[article_json(a) for a in rows], total=total, page=page, pages=(total + size - 1) // size)
+
+    @app.get("/api/articles/<int:article_id>")
+    def one_article(article_id):
+        return jsonify(article_json(find(Article, article_id), full=True))
+
+    @app.get("/api/filters")
+    def filters():
+        rows = (g.session.query(Article.country, func.count(Article.id)).filter(Article.country.isnot(None))
+                .group_by(Article.country).order_by(func.count(Article.id).desc()).all())
+        places = (g.session.query(Story.country).filter(Story.country.isnot(None)).distinct().order_by(Story.country).all())
+        return jsonify(topics=TOPICS, countries=[c for c, _ in rows], story_countries=[c for (c,) in places])
+
+    # --- Watchlist (called custom entities in earlier versions) ---
+
+    def watch_json(item: WatchItem) -> dict:
+        count = g.session.query(func.count(WatchMatch.article_id)).filter_by(watch_id=item.id).scalar()
+        recent = (g.session.query(func.count(WatchMatch.article_id)).join(Article, Article.id == WatchMatch.article_id)
+                  .filter(WatchMatch.watch_id == item.id, Article.published_at >= utcnow() - timedelta(days=1)).scalar())
+        return {"id": item.id, "name": item.name, "category": item.category, "search_phrases": item.phrase_list,
+                "enabled": item.enabled, "article_count": count, "recent_count": recent}
+
+    @app.get("/api/custom-entities")
+    def watch_items():
+        return jsonify(entities=[watch_json(i) for i in g.session.query(WatchItem).order_by(WatchItem.created_at)],
+                       categories=CATEGORIES)
+
+    @app.post("/api/custom-entities")
+    def add_watch_item():
+        data = body()
+        phrases = data.get("search_phrases")
+        if not isinstance(phrases, list):
+            abort(400, "search_phrases must be a list")
+        try:
+            item = add_item(g.session, str(data.get("name") or ""), [str(p) for p in phrases], str(data.get("category") or ""))
+        except ValueError as error:
+            abort(400, str(error))
+        return jsonify(watch_json(item)), 201
+
+    @app.get("/api/custom-entities/<item_id>")
+    def one_watch_item(item_id):
+        return jsonify(watch_json(find(WatchItem, item_id)))
+
+    @app.get("/api/custom-entities/<item_id>/articles")
+    def watch_articles(item_id):
+        find(WatchItem, item_id)
+        rows = (g.session.query(Article).join(WatchMatch, WatchMatch.article_id == Article.id)
+                .filter(WatchMatch.watch_id == item_id).options(*_FOR_LISTS).order_by(Article.published_at.desc()).limit(5000))
+        return jsonify(articles=[article_json(a) for a in rows])
+
+    @app.post("/api/custom-entities/<item_id>/toggle")
+    def toggle_watch_item(item_id):
+        item = find(WatchItem, item_id)
+        item.enabled = not item.enabled
+        g.session.commit()
+        return jsonify(watch_json(item))
+
+    @app.delete("/api/custom-entities/<item_id>")
+    def delete_watch_item(item_id):
+        g.session.delete(find(WatchItem, item_id))
+        g.session.commit()
+        return jsonify(success=True)
+
+    # --- Entities found in articles ---
+
+    @app.get("/api/entities")
+    def entities():
+        query = g.session.query(Entity)
+        # Names from the old extractor are mostly noise, so show them only while there is nothing better.
+        current = g.session.query(Entity.id).filter(Entity.origin.isnot(None)).first() is not None
+        if current:
+            query = query.filter(Entity.origin.isnot(None))
+        counts = dict(query.with_entities(Entity.entity_type, func.count(Entity.id)).group_by(Entity.entity_type).all())
+        if text := request.args.get("search", "").strip()[:200]:
+            query = query.filter(Entity.name.icontains(text, autoescape=True))
+        if kind := request.args.get("type"):
+            query = query.filter(Entity.entity_type == kind.upper())
+        order = {"mentions": Entity.total_mentions, "recent": Entity.last_seen}.get(request.args.get("sort"), Entity.article_count)
+        page, size = number("page", 1, 1, 100000), number("per_page", 50, 1, 100)
+        total = query.count()
+        rows = query.order_by(order.desc(), Entity.id).offset((page - 1) * size).limit(size)
+        return jsonify(entities=[{"id": e.id, "name": e.name, "type": e.entity_type, "article_count": e.article_count or 0,
+                                  "total_mentions": e.total_mentions or 0, "first_seen": iso_z(e.first_seen),
+                                  "last_seen": iso_z(e.last_seen)} for e in rows],
+                       old_extractor=not current, counts=counts, total=total, page=page,
+                       pages=(total + size - 1) // size)
+
+    # --- Alerts ---
+
+    @app.get("/api/alerts")
+    def alerts():
+        return jsonify(alerts=[alert_json(a) for a in g.session.query(Alert).order_by(Alert.id)], types=TYPES, methods=METHODS)
+
+    @app.post("/api/alerts")
+    def add_alert():
+        data = body()
+        conditions, config = data.get("conditions"), data.get("delivery_config")
+        if not isinstance(conditions, dict) or not (config is None or isinstance(config, dict)):
+            abort(400, "conditions must be an object")
+        try:
+            alert = create_alert(g.session, str(data.get("name") or ""), str(data.get("type") or ""), conditions,
+                                 data.get("country") or None, str(data.get("delivery_method") or "cli"), config)
+        except ValueError as error:
+            abort(400, str(error))
+        return jsonify(alert_json(alert)), 201
+
+    @app.get("/api/alerts/<int:alert_id>/triggers")
+    def alert_triggers(alert_id):
+        find(Alert, alert_id)
+        rows = g.session.query(AlertTrigger).filter_by(alert_id=alert_id).order_by(AlertTrigger.id.desc()).limit(50)
+        return jsonify(triggers=[{"triggered_at": iso_z(t.triggered_at), "reason": t.trigger_reason, "delivered": t.delivered,
+                                  "article_count": len(json.loads(t.article_ids or "[]")), "error": t.delivery_error} for t in rows])
+
+    @app.post("/api/alerts/<int:alert_id>/toggle")
+    def toggle_alert(alert_id):
+        alert = find(Alert, alert_id)
+        alert.enabled = not alert.enabled
+        g.session.commit()
+        return jsonify(alert_json(alert))
+
+    @app.delete("/api/alerts/<int:alert_id>")
+    def delete_alert(alert_id):
+        g.session.delete(find(Alert, alert_id))
+        g.session.commit()
+        return jsonify(success=True)
+
+    # --- Settings, keys, runs ---
+
+    @app.get("/api/settings")
+    def get_settings():
+        return jsonify(values=Settings(g.session).as_dict(), help={k: f.help for k, f in FIELDS.items()},
+                       choices={"topics": TOPICS, "sources": SOURCE_NAMES, "ai_model": MODELS},
+                       keys={name: bool(api_key(name)) for name in API_KEYS}, schedule=scheduler.status(),
+                       data_folder=str(paths.home()))
+
+    @app.put("/api/settings")
+    def put_settings():
+        settings = Settings(g.session)
+        try:
+            settings.update(body())
+        except SettingError as error:
+            abort(400, str(error))
+        return jsonify(values=settings.as_dict())
+
+    @app.put("/api/keys/<name>")
+    def put_key(name):
+        try:
+            save_api_key(name, str(body().get("value") or ""))
+        except SettingError as error:
+            abort(400, str(error))
+        return jsonify(success=True)
+
+    @app.get("/api/status")
+    def status():
+        from .pipeline import is_running
+        running = is_running()
+        runs = g.session.query(Run).order_by(Run.id.desc()).limit(10).all()
+        current = next((r for r in runs if r.status == "running"), None) if running else None
+        last = next((r for r in runs if r.status != "running"), None)
+        return jsonify(running=running, stage=current.stage if current else None, last_run=run_json(last) if last else None,
+                       runs=[run_json(r) | {"sources": None} for r in runs])
+
+    @app.get("/api/stats")
+    def stats():
+        day = utcnow() - timedelta(days=1)
+        return jsonify(total_articles=g.session.query(func.count(Article.id)).scalar(),
+                       recent_articles=g.session.query(func.count(Article.id)).filter(Article.published_at >= day).scalar(),
+                       recent_stories=g.session.query(func.count(Story.id)).filter(Story.last_published >= day).scalar())
+
+    @app.post("/api/run")
+    def start_run():
+        from .pipeline import is_running
+        if is_running():
+            abort(409, "A run is already in progress")
+        log = open(paths.log_dir() / "web-run.log", "w")
+        subprocess.Popen([sys.executable, "-m", "terraintel", "run", "--trigger", "web"], cwd=paths.home(),
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        log.close()
+        return jsonify(started=True), 202
 
     return app
 
 
-def run_server(host='0.0.0.0', port=5000, db_path='terraintel.db', debug=False):
-    """Run the Flask development server."""
-    app = create_app(db_path)
-    app.run(host=host, port=port, debug=debug)
+def serve(host: str = "127.0.0.1", port: int = 5050) -> None:
+    create_app(local_only=host in ("127.0.0.1", "localhost", "::1")).run(host=host, port=port, threaded=True)

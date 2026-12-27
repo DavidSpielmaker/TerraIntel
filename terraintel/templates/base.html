@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}TerraIntel Intelligence Platform{% endblock %}</title>
+    <title>{% block title %}TerraIntel{% endblock %}</title>
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -835,7 +835,7 @@
         }
     </style>
 
-    {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
     <!-- Navigation Bar -->
@@ -847,37 +847,23 @@
             </a>
 
             <ul class="navbar-nav">
+                {% for path, icon, label in [('/', 'layers', 'Stories'), ('/articles', 'newspaper', 'Articles'),
+                                             ('/watchlist', 'bookmark-star', 'Watchlist'), ('/entities', 'people', 'Entities'),
+                                             ('/alerts', 'bell', 'Alerts')] %}
                 <li>
-                    <a class="nav-link {% if request.path == '/' %}active{% endif %}" href="/">
-                        <i class="bi bi-speedometer2"></i>
-                        <span>Dashboard</span>
+                    <a class="nav-link {% if request.path == path %}active{% endif %}" href="{{ path }}">
+                        <i class="bi bi-{{ icon }}"></i>
+                        <span>{{ label }}</span>
                     </a>
                 </li>
-                <li>
-                    <a class="nav-link {% if request.path == '/articles' %}active{% endif %}" href="/articles">
-                        <i class="bi bi-newspaper"></i>
-                        <span>Articles</span>
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link {% if request.path == '/alerts' %}active{% endif %}" href="/alerts">
-                        <i class="bi bi-bell"></i>
-                        <span>Alerts</span>
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link {% if request.path == '/entities' %}active{% endif %}" href="/entities">
-                        <i class="bi bi-people"></i>
-                        <span>Entities</span>
-                    </a>
-                </li>
+                {% endfor %}
             </ul>
 
             <div class="navbar-status">
-                <div class="status-indicator" id="daemon-status">
+                <button type="button" class="status-indicator" id="run-status" title="Fetch news now">
                     <span class="status-dot"></span>
-                    <span class="status-text">Loading...</span>
-                </div>
+                    <span class="status-text">…</span>
+                </button>
 
                 <a href="/settings" class="settings-btn">
                     <i class="bi bi-gear"></i>
@@ -892,42 +878,16 @@
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <div id="toasts" role="status" aria-live="polite"></div>
+    <dialog id="dialog">
+        <div class="dialog-head">
+            <h5 id="dialog-title"></h5>
+            <button type="button" class="btn btn-sm btn-ghost" id="dialog-close" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div id="dialog-body"></div>
+    </dialog>
 
-    <script>
-        // Update daemon status
-        function updateDaemonStatus() {
-            fetch('/api/daemon/status')
-                .then(response => response.json())
-                .then(data => {
-                    const statusEl = document.getElementById('daemon-status');
-                    const dotEl = statusEl.querySelector('.status-dot');
-                    const textEl = statusEl.querySelector('.status-text');
-
-                    if (data.running) {
-                        statusEl.classList.add('status-active');
-                        statusEl.classList.remove('status-inactive');
-                        textEl.textContent = 'Active';
-                    } else {
-                        statusEl.classList.add('status-inactive');
-                        statusEl.classList.remove('status-active');
-                        textEl.textContent = 'Inactive';
-                    }
-                })
-                .catch(error => {
-                    console.error('Error fetching daemon status:', error);
-                    const statusEl = document.getElementById('daemon-status');
-                    const textEl = statusEl.querySelector('.status-text');
-                    textEl.textContent = 'Unknown';
-                });
-        }
-
-        // Update status on page load and every 30 seconds
-        updateDaemonStatus();
-        setInterval(updateDaemonStatus, 30000);
-    </script>
-
-    {% block extra_js %}{% endblock %}
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block scripts %}{% endblock %}
 </body>
 </html>

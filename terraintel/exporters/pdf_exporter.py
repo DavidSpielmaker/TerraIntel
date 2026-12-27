@@ -87,7 +87,7 @@ class PDFExporter(BaseExporter):
             template_html = self._get_default_template()
 
         # Render template
-        template = Template(template_html)
+        template = Template(template_html, autoescape=True)  # headlines come from the open web
         return template.render(
             metadata=metadata,
             articles=articles_data,
@@ -187,8 +187,8 @@ class PDFExporter(BaseExporter):
         <div class="sentiment">
             <h4>Sentiment Analysis</h4>
             <p><strong>Overall:</strong> {{ article.sentiment.overall|capitalize }}
-               (Score: {{ "%.2f"|format(article.sentiment.score) }},
-               Confidence: {{ "%.2f"|format(article.sentiment.confidence) }})</p>
+               (Score: {{ "%.2f"|format(article.sentiment.score or 0) }}{% if article.sentiment.confidence is not none %},
+               Confidence: {{ "%.2f"|format(article.sentiment.confidence) }}{% endif %})</p>
         </div>
         {% endif %}
     </div>

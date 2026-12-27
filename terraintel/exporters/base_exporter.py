@@ -5,6 +5,8 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 import json
 
+from ..textutil import utcnow
+
 
 class BaseExporter(ABC):
     """
@@ -100,9 +102,10 @@ class BaseExporter(ABC):
             }
 
         # Add entities
-        if include_entities and article.entity_mentions:
+        mentions = getattr(article, 'current_mentions', None) or article.entity_mentions
+        if include_entities and mentions:
             data['entities'] = []
-            for mention in article.entity_mentions:
+            for mention in mentions:
                 data['entities'].append({
                     'name': mention.entity.name,
                     'type': mention.entity.entity_type,
@@ -158,7 +161,7 @@ class BaseExporter(ABC):
         return {
             'title': title or 'TerraIntel Intelligence Report',
             'description': description or 'Generated intelligence report from TerraIntel',
-            'generated_at': datetime.utcnow().isoformat(),
+            'generated_at': utcnow().isoformat(),
             'article_count': len(articles),
             'source_count': len(sources),
             'sources': sorted(list(sources)),

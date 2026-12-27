@@ -1,92 +1,180 @@
-// TerraIntel Web Dashboard JavaScript
+/* Shared helpers. Pages build their content with h(), which only ever inserts
+   text, so a headline containing markup is shown rather than run. */
+'use strict';
 
-// Daemon status checker
-async function updateDaemonStatus() {
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+/* h('a', {href, class, onclick}, 'text', child, ...) makes an element. */
+function h(tag, attributes = {}, ...children) {
+    const element = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes || {})) {
+        if (value === null || value === undefined || value === false) continue;
+        if (name.startsWith('on')) element.addEventListener(name.slice(2), value);
+        else if (name === 'href' || name === 'src') element.setAttribute(name, safeUrl(value));
+        else element.setAttribute(name, value === true ? '' : value);
+    }
+    element.append(...children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false && c !== ''));
+    return element;
+}
+
+/* Only web links and paths on this site: never javascript: or data: URLs. */
+function safeUrl(url) {
+    return /^(https?:\/\/|\/(?!\/))/i.test(String(url).trim()) ? url : '#';
+}
+
+const icon = name => h('i', {class: `bi bi-${name}`, 'aria-hidden': 'true'});
+const badge = (text, kind = 'secondary') => h('span', {class: `badge bg-${kind}`}, text);
+const note = (text, kind = 'info') => h('div', {class: `alert alert-${kind}`}, text);
+const outside = (url, ...text) => h('a', {href: url, target: '_blank', rel: 'noopener noreferrer'}, ...text);
+/* A row of small facts; plain text gets its own element so the spacing works. */
+const meta = (...facts) => h('div', {class: 'meta'},
+    facts.flat().filter(Boolean).map(fact => fact instanceof Node ? fact : h('span', {}, fact)));
+const plural = (n, word, many = word + 's') => `${Number(n).toLocaleString()} ${n === 1 ? word : many}`;
+/* A short list of links to stories that belong together. */
+const storyLinks = stories => h('ul', {class: 'developments'}, stories.map(story => h('li', {},
+    h('a', {href: `/story/${story.id}`}, story.headline),
+    h('span', {title: story.outlets.join(', ')},
+        ` ${story.source_count > 1 ? plural(story.source_count, 'outlet') : story.outlets[0]}, ${ago(story.last_published)}`))));
+const capital = text => text ? text[0].toUpperCase() + text.slice(1) : '';
+
+function show(target, ...content) {
+    (typeof target === 'string' ? $(target) : target).replaceChildren(...content.flat(Infinity).filter(Boolean));
+}
+
+async function api(path, options = {}) {
+    const request = {method: options.method || 'GET', headers: {'X-TerraIntel': '1'}};
+    if (options.body !== undefined) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = JSON.stringify(options.body);
+    }
+    let response;
     try {
-        const response = await fetch('/api/daemon/status');
-        const status = await response.json();
+        response = await fetch(path, request);
+    } catch {
+        throw new Error('The dashboard is not running');
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    return data;
+}
 
-        const statusElement = document.getElementById('daemon-status');
+function toast(text, bad = false) {
+    const element = h('div', {class: bad ? 'toast bad' : 'toast'}, text);
+    $('#toasts').append(element);
+    setTimeout(() => element.remove(), bad ? 8000 : 4000);
+}
 
-        if (status.running) {
-            statusElement.innerHTML = '<i class="bi bi-circle-fill"></i> Daemon Running';
-            statusElement.className = 'badge bg-success me-2 daemon-running';
-        } else {
-            statusElement.innerHTML = '<i class="bi bi-circle-fill"></i> Daemon Stopped';
-            statusElement.className = 'badge bg-danger me-2 daemon-stopped';
-        }
+/* Run something that may fail, and say so if it does. */
+async function attempt(action, success) {
+    try {
+        const result = await action();
+        if (success) toast(success);
+        return result;
     } catch (error) {
-        console.error('Error checking daemon status:', error);
-        const statusElement = document.getElementById('daemon-status');
-        statusElement.innerHTML = '<i class="bi bi-circle-fill"></i> Status Unknown';
-        statusElement.className = 'badge bg-secondary me-2';
+        toast(error.message, true);
+        return undefined;
     }
 }
 
-// Update daemon status on page load and every 10 seconds
-document.addEventListener('DOMContentLoaded', () => {
-    updateDaemonStatus();
-    setInterval(updateDaemonStatus, 10000);
-});
-
-// Utility function to format dates
-function formatDate(dateString) {
-    const date = new Date(dateString);
-    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+async function load(target, action) {
+    try {
+        await action();
+    } catch (error) {
+        show(target, note(error.message, 'danger'));
+    }
 }
 
-// Utility function to format relative time
-function formatRelativeTime(dateString) {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
+function openDialog(title, ...content) {
+    $('#dialog-title').textContent = title;
+    show('#dialog-body', ...content);
+    if (!$('#dialog').open) $('#dialog').showModal();
+    $('#dialog').scrollTop = 0;
+}
+$('#dialog-close').addEventListener('click', () => $('#dialog').close());
+$('#dialog').addEventListener('click', event => { if (event.target === $('#dialog')) $('#dialog').close(); });
 
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins} minute${diffMins > 1 ? 's' : ''} ago`;
-    if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
-    return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+const when = value => value ? new Date(value).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : 'unknown';
+const day = value => value ? new Date(value).toLocaleDateString([], {dateStyle: 'medium'}) : '';
+function ago(value) {
+    if (!value) return 'never';
+    const minutes = Math.round((Date.now() - new Date(value)) / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes}m ago`;
+    if (minutes < 48 * 60) return `${Math.round(minutes / 60)}h ago`;
+    return `${Math.round(minutes / 1440)}d ago`;
 }
 
-// Show toast notification
-function showToast(message, type = 'info') {
-    const toastContainer = document.getElementById('toast-container') || createToastContainer();
+const names = new Intl.DisplayNames(['en'], {type: 'region'});
+function country(code) {
+    try { return code ? names.of(code.toUpperCase()) : ''; } catch { return code.toUpperCase(); }
+}
+function options(select, values, label = v => v) {
+    $(select).append(...values.map(v => h('option', {value: v}, label(v))));
+}
 
-    const toastEl = document.createElement('div');
-    toastEl.className = `toast align-items-center text-white bg-${type} border-0`;
-    toastEl.setAttribute('role', 'alert');
-    toastEl.innerHTML = `
-        <div class="d-flex">
-            <div class="toast-body">${message}</div>
-            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
-        </div>
-    `;
+const TONES = {positive: 'success', negative: 'danger', neutral: 'secondary'};
+const toneBadge = s => s && s.overall ? badge(s.overall, TONES[s.overall] || 'secondary') : null;
 
-    toastContainer.appendChild(toastEl);
+function articleCard(article) {
+    return h('div', {class: 'story'},
+        h('h3', {}, h('a', {href: '#', onclick: e => { e.preventDefault(); openArticle(article.id); }}, article.title)),
+        article.description && h('p', {}, article.description.length > 320 ? article.description.slice(0, 320) + '…' : article.description),
+        meta(badge(article.source || 'unknown', 'info'), toneBadge(article.sentiment),
+            article.topics.map(t => badge(t)), country(article.event_country || article.country),
+            h('span', {title: when(article.published_at)}, ago(article.published_at)),
+            outside(article.url, 'Open original ', icon('box-arrow-up-right'))));
+}
 
-    const toast = new bootstrap.Toast(toastEl, { autohide: true, delay: 3000 });
-    toast.show();
-
-    toastEl.addEventListener('hidden.bs.toast', () => {
-        toastEl.remove();
+function openArticle(id) {
+    return attempt(async () => {
+        const a = await api(`/api/articles/${id}`);
+        const place = [a.city, a.state, country(a.event_country)].filter(Boolean).join(', ');
+        openDialog(a.title,
+            h('div', {class: 'stack'},
+                a.original_title && h('p', {class: 'text-muted'}, `Original headline: ${a.original_title}`),
+                meta(badge(a.source || 'unknown', 'info'), toneBadge(a.sentiment), a.topics.map(t => badge(t)),
+                    when(a.published_at), a.author && `By ${a.author}`, place && `In ${place}`,
+                    a.significance && `Significance ${a.significance}/10`),
+                a.description && h('p', {class: 'overview'}, a.description),
+                a.entities.length > 0 && h('div', {class: 'chips'}, a.entities.map(e => badge(e.name))),
+                a.content && h('details', {}, h('summary', {}, 'Full text'), h('p', {class: 'prose text-muted mt-3'}, a.content)),
+                h('div', {class: 'd-flex gap-2'},
+                    h('a', {href: a.url, target: '_blank', rel: 'noopener noreferrer', class: 'btn btn-primary'}, 'Open original'),
+                    a.story_id && h('a', {href: `/story/${a.story_id}`, class: 'btn btn-secondary'}, 'See the whole story'))));
     });
 }
 
-function createToastContainer() {
-    const container = document.createElement('div');
-    container.id = 'toast-container';
-    container.className = 'toast-container position-fixed top-0 end-0 p-3';
-    container.style.zIndex = '9999';
-    document.body.appendChild(container);
-    return container;
+function pager(target, data, go) {
+    show(target, data.pages > 1 && h('div', {class: 'pager'},
+        h('button', {class: 'btn btn-sm btn-secondary', disabled: data.page <= 1, onclick: () => go(data.page - 1)}, 'Previous'),
+        `Page ${data.page} of ${data.pages.toLocaleString()}`,
+        h('button', {class: 'btn btn-sm btn-secondary', disabled: data.page >= data.pages, onclick: () => go(data.page + 1)}, 'Next')));
 }
 
-// Export utilities for global use
-window.TerraIntel = {
-    formatDate,
-    formatRelativeTime,
-    showToast,
-    updateDaemonStatus
-};
+/* The run indicator in the navbar. Clicking it starts a run. */
+let wasRunning = false;
+async function refreshStatus() {
+    const element = $('#run-status');
+    let status;
+    try { status = await api('/api/status'); } catch { $('.status-text', element).textContent = 'Offline'; return; }
+    const last = status.last_run;
+    const kind = status.running ? 'active' : !last ? 'warn' : {ok: 'active', partial: 'warn'}[last.status] || 'bad';
+    element.className = `status-indicator status-${kind}`;
+    $('.status-text', element).textContent = status.running ? `${capital(status.stage || 'starting')}…`
+        : last ? `Updated ${ago(last.finished_at)}` : 'Fetch news';
+    element.title = status.running ? 'A run is in progress' : 'Fetch news now';
+    if (wasRunning && !status.running) document.dispatchEvent(new CustomEvent('run-finished', {detail: last}));
+    wasRunning = status.running;
+    setTimeout(refreshStatus, status.running ? 2500 : 60000);
+}
+$('#run-status').addEventListener('click', async () => {
+    if (wasRunning) return toast('A run is already in progress');
+    await attempt(async () => {
+        await api('/api/run', {method: 'POST'});
+        wasRunning = true;
+        $('.status-text', $('#run-status')).textContent = 'Starting…';
+        setTimeout(refreshStatus, 1500);
+    }, 'Fetching news. This takes a minute or more.');
+});
+refreshStatus();

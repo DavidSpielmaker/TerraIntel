@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ story.headline }} - TerraIntel{% endblock %}
+{% block content %}
+<p class="mb-3"><a href="/"><i class="bi bi-arrow-left"></i> All stories</a></p>
+<h1>{{ story.headline }}</h1>
+<div id="story" data-id="{{ story.id }}" class="stack"><p class="text-muted">Loading…</p></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/story.js') }}"></script>{% endblock %}

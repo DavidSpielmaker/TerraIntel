@@ -3,16 +3,25 @@
 import json
 import logging
 import smtplib
-import subprocess
-import platform
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from typing import Dict, List, Optional
-from datetime import datetime
+from html import escape
 
 import requests
 
 from .database import Article
+from .notify import notify
+from .textutil import iso_z, utcnow
+
+
+def _slack(text: str) -> str:
+    """Escape the three characters Slack treats as markup."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _when(article) -> str:
+    return article.published_at.strftime('%Y-%m-%d %H:%M') if article.published_at else 'Unknown date'
 
 
 class AlertDelivery:
@@ -44,7 +53,8 @@ class AlertDelivery:
 
         try:
             if delivery_method == 'cli':
-                return self._deliver_cli(alert_name, trigger_reason, articles)
+                shown = notify(f"TerraIntel: {alert_name}", trigger_reason)
+                return shown, None if shown else "The notification could not be shown"
             elif delivery_method == 'email':
                 return self._deliver_email(alert_name, trigger_reason, articles, config)
             elif delivery_method == 'webhook':
@@ -56,45 +66,8 @@ class AlertDelivery:
             else:
                 return False, f"Unknown delivery method: {delivery_method}"
         except Exception as e:
-            self.logger.error(f"Alert delivery failed: {e}")
-            return False, str(e)
-
-    def _deliver_cli(self, alert_name: str, trigger_reason: str, articles: List[Article]) -> tuple[bool, Optional[str]]:
-        """Deliver alert via CLI notification."""
-        title = f"TerraIntel Alert: {alert_name}"
-        message = f"{trigger_reason}\n\nFound {len(articles)} matching articles"
-
-        system = platform.system()
-
-        try:
-            if system == 'Darwin':  # macOS
-                # Use osascript for native notifications
-                script = f'display notification "{message}" with title "{title}" sound name "default"'
-                subprocess.run(['osascript', '-e', script], check=True)
-            elif system == 'Linux':
-                # Use notify-send on Linux
-                subprocess.run(['notify-send', title, message], check=True)
-            elif system == 'Windows':
-                # Use Windows toast notifications
-                try:
-                    from win10toast import ToastNotifier
-                    toaster = ToastNotifier()
-                    toaster.show_toast(title, message, duration=10)
-                except ImportError:
-                    # Fallback to print if win10toast not available
-                    print(f"\n🚨 {title}\n{message}\n")
-            else:
-                # Fallback for unknown systems
-                print(f"\n🚨 {title}\n{message}\n")
-
-            return True, None
-
-        except subprocess.CalledProcessError as e:
-            # Fallback to print if notification fails
-            print(f"\n🚨 {title}\n{message}\n")
-            return True, None
-        except Exception as e:
-            return False, f"CLI notification failed: {str(e)}"
+            self.logger.error("Alert delivery failed: %s", type(e).__name__)
+            return False, type(e).__name__
 
     def _deliver_email(self, alert_name: str, trigger_reason: str, articles: List[Article],
                       config: Dict) -> tuple[bool, Optional[str]]:
@@ -131,8 +104,8 @@ class AlertDelivery:
         html_body = f"""
         <html>
           <body>
-            <h2>TerraIntel Alert: {alert_name}</h2>
-            <p><strong>{trigger_reason}</strong></p>
+            <h2>TerraIntel Alert: {escape(alert_name)}</h2>
+            <p><strong>{escape(trigger_reason)}</strong></p>
             <h3>Matching Articles ({len(articles)})</h3>
             <ul>
         """
@@ -140,8 +113,8 @@ class AlertDelivery:
         for article in articles[:10]:
             html_body += f"""
             <li>
-              <strong><a href="{article.url if article.url else '#'}">{article.title}</a></strong><br/>
-              <small>Source: {article.source_name} | Published: {article.published_at}</small>
+              <strong><a href="{escape(article.url or '#')}">{escape(article.title)}</a></strong><br/>
+              <small>Source: {escape(article.source_name or '')} | Published: {article.published_at}</small>
             </li>
             """
 
@@ -162,7 +135,7 @@ class AlertDelivery:
 
         # Send email
         try:
-            with smtplib.SMTP(smtp_server, smtp_port) as server:
+            with smtplib.SMTP(smtp_server, smtp_port, timeout=20) as server:
                 server.starttls()
                 server.login(smtp_user, smtp_password)
                 server.send_message(msg)
@@ -182,14 +155,14 @@ class AlertDelivery:
             'alert_name': alert_name,
             'trigger_reason': trigger_reason,
             'article_count': len(articles),
-            'triggered_at': datetime.utcnow().isoformat(),
+            'triggered_at': iso_z(utcnow()),
             'articles': [
                 {
                     'id': article.id,
                     'title': article.title,
                     'source': article.source_name,
                     'url': article.url,
-                    'published_at': article.published_at.isoformat() if article.published_at else None
+                    'published_at': iso_z(article.published_at)
                 }
                 for article in articles[:20]  # Limit to 20 articles
             ]
@@ -204,7 +177,7 @@ class AlertDelivery:
             response.raise_for_status()
             return True, None
         except Exception as e:
-            return False, f"Webhook delivery failed: {str(e)}"
+            return False, f"Webhook delivery failed ({type(e).__name__})"
 
     def _deliver_slack(self, alert_name: str, trigger_reason: str, articles: List[Article],
                       config: Dict) -> tuple[bool, Optional[str]]:
@@ -242,8 +215,8 @@ class AlertDelivery:
 
         # Add article list (up to 5)
         for article in articles[:5]:
-            article_text = f"*<{article.url if article.url else '#'}|{article.title}>*\n"
-            article_text += f"_{article.source_name}_ • {article.published_at.strftime('%Y-%m-%d %H:%M') if article.published_at else 'Unknown date'}"
+            article_text = f"*<{article.url or '#'}|{_slack(article.title)}>*\n"
+            article_text += f"_{article.source_name}_ • {_when(article)}"
 
             blocks.append({
                 "type": "section",
@@ -272,7 +245,7 @@ class AlertDelivery:
             response.raise_for_status()
             return True, None
         except Exception as e:
-            return False, f"Slack delivery failed: {str(e)}"
+            return False, f"Slack delivery failed ({type(e).__name__})"
 
     def _deliver_discord(self, alert_name: str, trigger_reason: str, articles: List[Article],
                         config: Dict) -> tuple[bool, Optional[str]]:
@@ -293,7 +266,7 @@ class AlertDelivery:
                     "inline": True
                 }
             ],
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": iso_z(utcnow())
         }
 
         # Add articles (up to 5)
@@ -301,7 +274,7 @@ class AlertDelivery:
         for i, article in enumerate(articles[:5], 1):
             url = article.url if article.url else "#"
             articles_text += f"{i}. [{article.title}]({url})\n"
-            articles_text += f"   _{article.source_name}_ • {article.published_at.strftime('%Y-%m-%d %H:%M') if article.published_at else 'Unknown'}\n\n"
+            articles_text += f"   _{article.source_name}_ • {_when(article)}\n\n"
 
         if len(articles) > 5:
             articles_text += f"_... and {len(articles) - 5} more articles_"
@@ -321,4 +294,4 @@ class AlertDelivery:
             response.raise_for_status()
             return True, None
         except Exception as e:
-            return False, f"Discord delivery failed: {str(e)}"
+            return False, f"Discord delivery failed ({type(e).__name__})"
