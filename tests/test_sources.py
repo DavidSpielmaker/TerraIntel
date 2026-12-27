@@ -1,17 +1,19 @@
 """Fetching: feeds, news APIs, page text, and removing duplicates."""
 
+import io
 from datetime import timedelta
 from email.utils import format_datetime
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 from terraintel import extract
 from terraintel.analyze import analyze_basic
 from terraintel.database import Article
 from terraintel.ingest import only_new, store
 from terraintel.settings import save_api_key
-from terraintel.sources import SOURCES, RawArticle, rss
+from terraintel.sources import SOURCES, Http, RawArticle, base, rss
 from terraintel.sources.base import SourceError, usable
 from terraintel.textutil import utcnow
 
@@ -48,6 +50,33 @@ def feed_xml(*items):
 
 def stamp(hours):
     return format_datetime(utcnow() - timedelta(hours=hours)) + " +0000" if hours is not None else ""
+
+
+def test_a_dropped_connection_gets_a_second_try(monkeypatch):
+    waits, calls = [], []
+
+    def answer(url, **_options):
+        calls.append(url)
+        if len(calls) == 1:
+            raise requests.exceptions.ConnectionError("reset by peer")
+        response = requests.Response()
+        response.status_code, response.raw = 200, io.BytesIO(b"hello")
+        return response
+
+    monkeypatch.setattr(requests.Session, "get", lambda self, url, **options: answer(url, **options))
+    monkeypatch.setattr(base.time, "sleep", waits.append)
+    assert Http(second_try=15).get("https://t.com").content == b"hello" and waits == [15]
+
+    calls.clear()
+    with pytest.raises(SourceError, match="could not connect"):
+        Http().get("https://t.com")
+    assert len(calls) == 1 and waits == [15]
+
+
+def test_excluded_outlets_lose_their_feed():
+    names = {f["name"] for f in rss.selected_feeds(["us"], [])}
+    without = {f["name"] for f in rss.selected_feeds(["us"], [], ["pbs.org", "npr.org"])}
+    assert names - without == {"PBS NewsHour", "NPR"} and "Fox News" not in names
 
 
 def test_feed_entries_are_cleaned_and_filtered():

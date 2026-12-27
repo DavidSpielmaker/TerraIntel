@@ -62,6 +62,13 @@ def _countries(value):
     return list(dict.fromkeys(codes))
 
 
+def _sites(value):
+    sites = [re.sub(r"^(https?://)?(www\.)?", "", item).split("/")[0] for item in _items(value)]
+    if not all(re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", site) for site in sites):
+        raise SettingError("use website addresses, such as example.com,example.org")
+    return list(dict.fromkeys(sites))
+
+
 def _integer(low: int, high: int):
     def check(value):
         try:
@@ -117,6 +124,7 @@ FIELDS: Dict[str, Field] = {
                        "Countries whose news outlets are read, besides the international ones"),
     "sources": Field(["rss", "guardian", "newsapi", "newsdata", "mediastack"],
                      _choices(SOURCE_NAMES, required=True), "Where articles come from"),
+    "excluded_outlets": Field([], _sites, "Outlets to leave out, by website, such as example.com"),
     "max_age_hours": Field(48, _integer(6, 336), "Ignore articles older than this when fetching"),
     "max_per_feed": Field(25, _integer(1, 200), "Newest articles to take from each feed"),
     "brief_hours": Field(24, _integer(1, 720), "How far back the brief looks"),

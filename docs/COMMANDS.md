@@ -84,6 +84,7 @@ Alerts can watch a `keyword`, `entity`, `topic`, `volume` or `sentiment`. They a
 |---|---|
 | See every setting and what it does | `terraintel settings` |
 | Change one | `terraintel settings set brief_stories 20` |
+| Leave out an outlet, wherever its articles come from | `terraintel settings set excluded_outlets example.com` |
 | Save or replace an API key (you are asked for it, and it is not shown) | `terraintel key anthropic` |
 | Turn the daily run on or off | `terraintel schedule on`, `terraintel schedule off` |
 

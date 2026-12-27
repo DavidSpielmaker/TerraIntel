@@ -21,7 +21,7 @@ from .notify import notify
 from .settings import Settings
 from .sources import SOURCES, Http, SourceResult
 from .stories import group_articles, write_stories
-from .textutil import utcnow
+from .textutil import on_site, utcnow
 from .watch import match_articles
 
 log = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ def _wait_for_network(seconds: int = 120) -> None:
 
 
 def _fetch(settings) -> list:
-    http = Http()
+    http = Http(second_try=15)
 
     def one(name: str) -> SourceResult:
         try:
@@ -82,7 +82,10 @@ def _fetch(settings) -> list:
             return SourceResult.failed(name, f"unexpected problem ({type(error).__name__})")
 
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
-        return list(pool.map(one, settings.sources))
+        results = list(pool.map(one, settings.sources))
+    for result in results:  # the news APIs carry many outlets, so look at every article
+        result.articles = [a for a in result.articles if not on_site(a.url, settings.excluded_outlets)]
+    return results
 
 
 def run(database: Database, trigger: str = "manual", say: Callable[[str], None] = lambda text: None) -> dict:

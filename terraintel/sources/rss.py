@@ -9,7 +9,7 @@ from typing import Dict, List
 
 import feedparser
 
-from ..textutil import iso_z, utcnow
+from ..textutil import iso_z, on_site, utcnow
 from .base import Http, RawArticle, SourceError, SourceResult, usable
 
 STALE_AFTER = timedelta(days=10)
@@ -19,13 +19,14 @@ def catalogue() -> List[Dict]:
     return json.loads(files("terraintel").joinpath("data/feeds.json").read_text("utf-8"))
 
 
-def selected_feeds(countries: List[str], topics: List[str]) -> List[Dict]:
-    """International feeds, plus those matching the chosen countries and topics."""
+def selected_feeds(countries: List[str], topics: List[str], excluded: List[str] = ()) -> List[Dict]:
+    """International feeds, plus those matching the chosen countries and topics, without the excluded outlets."""
     return [
         feed for feed in catalogue()
-        if feed["group"] == "world"
-        or (feed["group"] == "country" and feed["country"] in countries)
-        or (feed["group"] == "topic" and feed["topic"] in topics)
+        if (feed["group"] == "world"
+            or (feed["group"] == "country" and feed["country"] in countries)
+            or (feed["group"] == "topic" and feed["topic"] in topics))
+        and not on_site(feed["url"], excluded)
     ]
 
 
@@ -77,7 +78,7 @@ def read_feed(feed: Dict, http: Http, max_items: int, max_age_hours: int):
 
 
 def fetch(settings, http: Http) -> SourceResult:
-    feeds = selected_feeds(settings.countries, settings.topics)
+    feeds = selected_feeds(settings.countries, settings.topics, settings.excluded_outlets)
     result = SourceResult("rss")
     with ThreadPoolExecutor(max_workers=12) as pool:
         for articles, health in pool.map(

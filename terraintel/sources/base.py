@@ -2,6 +2,7 @@
 
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
@@ -29,6 +30,10 @@ class SourceError(Exception):
     def __init__(self, message: str, status: int = 0):
         super().__init__(message)
         self.status = status  # HTTP status, or 0 when no answer came back
+
+
+class Disconnected(SourceError):
+    """The connection could not be made, or broke."""
 
 
 @dataclass
@@ -64,12 +69,17 @@ class SourceResult:
 
 
 class Http:
-    """requests with timeouts, retries, a size cap and one session per thread."""
+    """requests with timeouts, retries, a size cap and one session per thread.
 
-    def __init__(self, retries: int = 2, timeout=TIMEOUT):
+    The retries come within a second or two. That does not help when a laptop went to sleep or the Wi-Fi
+    dropped, so `second_try` starts over once, that many seconds after a connection failed.
+    """
+
+    def __init__(self, retries: int = 2, timeout=TIMEOUT, second_try: float = 0):
         self._local = threading.local()
         self._retries = retries
         self._timeout = timeout
+        self._second_try = second_try
 
     def _session(self) -> requests.Session:
         if not hasattr(self._local, "session"):
@@ -84,6 +94,16 @@ class Http:
 
     def get(self, url: str, params: Optional[dict] = None, headers: Optional[dict] = None) -> requests.Response:
         try:
+            return self._get(url, params, headers)
+        except Disconnected:
+            if not self._second_try:
+                raise
+        time.sleep(self._second_try)
+        del self._local.session  # its connections are dead
+        return self._get(url, params, headers)
+
+    def _get(self, url: str, params: Optional[dict], headers: Optional[dict]) -> requests.Response:
+        try:
             with self._session().get(url, params=params, headers=headers, timeout=self._timeout, stream=True) as response:
                 body = b""
                 for chunk in response.iter_content(65536):
@@ -96,7 +116,7 @@ class Http:
         except requests.exceptions.SSLError:
             raise SourceError("certificate problem") from None
         except requests.exceptions.RequestException as error:
-            raise SourceError(f"could not connect ({type(error).__name__})") from None
+            raise Disconnected(f"could not connect ({type(error).__name__})") from None
         if response.status_code >= 400:
             raise SourceError(describe_status(response.status_code), response.status_code)
         return response

@@ -72,6 +72,12 @@ def site_name(url: str) -> str:
     return (urlsplit(url).hostname or "").removeprefix("www.")
 
 
+def on_site(url: str, sites) -> bool:
+    """Whether a page is on one of these sites. "example.com" also covers news.example.com."""
+    host = site_name(url)
+    return any(host == site or host.endswith("." + site) for site in sites)
+
+
 # --- Text ---
 
 _TAG = re.compile(r"<[^>]+>")

@@ -12,7 +12,6 @@
   {"name": "NPR", "url": "https://feeds.npr.org/1001/rss.xml", "country": "us", "group": "country"},
   {"name": "CBS News", "url": "https://www.cbsnews.com/latest/rss/main", "country": "us", "group": "country"},
   {"name": "ABC News", "url": "https://abcnews.go.com/abcnews/topstories", "country": "us", "group": "country"},
-  {"name": "Fox News", "url": "https://moxie.foxnews.com/google-publisher/latest.xml", "country": "us", "group": "country"},
   {"name": "Politico", "url": "https://rss.politico.com/politics-news.xml", "country": "us", "group": "country"},
   {"name": "The Hill", "url": "https://thehill.com/news/feed/", "country": "us", "group": "country"},
   {"name": "PBS NewsHour", "url": "https://www.pbs.org/newshour/feeds/rss/headlines", "country": "us", "group": "country"},

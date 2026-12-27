@@ -50,7 +50,8 @@ def test_settings_reject_bad_values_and_save_nothing(session):
     with pytest.raises(SettingError, match="brief_hours"):
         settings.update({"brief_stories": 5, "brief_hours": 100000})
     assert Settings(session).brief_stories == 15
-    for name, value in [("countries", "usa1"), ("topics", "gossip"), ("schedule_times", "25:00"), ("sources", ""), ("nope", 1)]:
+    for name, value in [("countries", "usa1"), ("topics", "gossip"), ("schedule_times", "25:00"), ("sources", ""),
+                        ("excluded_outlets", "fox news"), ("nope", 1)]:
         with pytest.raises(SettingError):
             settings.set(name, value)
 

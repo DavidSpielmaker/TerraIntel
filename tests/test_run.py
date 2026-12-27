@@ -59,6 +59,12 @@ def test_run_from_fetch_to_brief(database, session, sources, notices, two_source
     assert session.query(Article).count() == 4 and len(notices) == 1
 
 
+def test_excluded_outlets_are_dropped_from_every_source(database, session, sources, notices, two_sources):
+    Settings(session).update({"excluded_outlets": "https://www.s1.com/news, com.example"})
+    assert pipeline.run(database)["new_articles"] == 3
+    assert not session.query(Article).filter(Article.source_name == "Outlet 1").count()
+
+
 def test_total_failure_is_recorded_and_announced(database, session, sources, notices, two_sources):
     sources["rss"] = lambda *_: 1 / 0
     summary = pipeline.run(database, "scheduled")
