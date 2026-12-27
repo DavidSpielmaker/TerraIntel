@@ -1,31 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Watchlist - TerraIntel{% endblock %}
+{% block heading %}Watchlist{% endblock %}
 {% block content %}
-<h1><i class="bi bi-bookmark-star"></i> Watchlist</h1>
-<p class="text-muted mb-4">Follow people, places and subjects by the words that identify them.</p>
-<div class="card mb-4">
-    <div class="card-header"><i class="bi bi-plus-circle"></i> Follow something new</div>
-    <div class="card-body">
-        <form id="add" class="row g-3">
-            <div class="col-md-4">
-                <label class="form-label" for="name">Name</label>
-                <input class="form-control" id="name" maxlength="200" placeholder="Donald Trump" required>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label" for="phrases">Search phrases, separated by commas</label>
-                <input class="form-control" id="phrases" placeholder="Donald Trump, President Trump">
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" for="category">Kind</label>
-                <select class="form-select" id="category"></select>
-            </div>
-            <div class="col-md-2">
-                <span class="form-label">&nbsp;</span>
-                <button class="btn btn-primary w-100">Follow</button>
-            </div>
-        </form>
-    </div>
-</div>
-<div class="row g-4" id="items"></div>
+<section class="card">
+    <h2 class="label">Follow something new</h2>
+    <p class="dim">Follow people, places and subjects by the words that identify them.</p>
+    <form id="add" class="fields">
+        <div class="wide">
+            <label for="name">Name</label>
+            <input class="input" id="name" maxlength="200" placeholder="Donald Trump" required>
+        </div>
+        <div class="wide">
+            <label for="phrases">Search phrases, separated by commas</label>
+            <input class="input" id="phrases" placeholder="Donald Trump, President Trump">
+        </div>
+        <div>
+            <label for="category">Kind</label>
+            <select class="select" id="category"></select>
+        </div>
+        <button class="btn primary">Follow</button>
+    </form>
+</section>
+<div class="cards small" id="items"><p class="card empty">Loading…</p></div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/watchlist.js') }}"></script>{% endblock %}

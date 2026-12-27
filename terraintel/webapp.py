@@ -24,8 +24,8 @@ from .watch import CATEGORIES, add_item
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
 POLICY = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
-          "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
-          "font-src https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data:; "
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+          "font-src https://fonts.gstatic.com; img-src 'self' data:; "
           "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
 
@@ -438,9 +438,12 @@ def create_app(db_path=None, local_only: bool = True) -> Flask:
     @app.get("/api/stats")
     def stats():
         day = utcnow() - timedelta(days=1)
+        topics = (g.session.query(Story.category, func.count(Story.id)).filter(Story.last_published >= day, Story.category.isnot(None))
+                  .group_by(Story.category).all())
         return jsonify(total_articles=g.session.query(func.count(Article.id)).scalar(),
                        recent_articles=g.session.query(func.count(Article.id)).filter(Article.published_at >= day).scalar(),
-                       recent_stories=g.session.query(func.count(Story.id)).filter(Story.last_published >= day).scalar())
+                       recent_stories=g.session.query(func.count(Story.id)).filter(Story.last_published >= day).scalar(),
+                       topics={topic: count for topic, count in topics})
 
     @app.post("/api/run")
     def start_run():

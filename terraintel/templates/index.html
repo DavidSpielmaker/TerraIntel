@@ -1,30 +1,37 @@
 {% extends "base.html" %}
 {% block title %}Stories - TerraIntel{% endblock %}
+{% block heading %}&nbsp;{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
-    <h1 class="mb-0"><i class="bi bi-layers"></i> Stories</h1>
-    <div class="d-flex gap-2 flex-wrap inline">
-        <select class="form-select" id="hours" aria-label="Period">
+{% include "_run.html" %}
+<div id="problems" hidden></div>
+
+<section class="card topics" aria-labelledby="topics-title">
+    <div class="bar">
+        <div>
+            <h2 class="label hot" id="topics-title">Your priority topics</h2>
+            <div class="picked" id="picked">&nbsp;</div>
+        </div>
+        <button type="button" class="btn primary" id="change-topics" aria-expanded="false" aria-controls="chooser">Change topics</button>
+    </div>
+    <div class="chooser" id="chooser" hidden></div>
+</section>
+
+<div class="bar section">
+    <h2 class="label">Top stories</h2>
+    <div class="buttons">
+        <select class="select" id="hours" aria-label="Period">
             <option value="24">Last 24 hours</option>
             <option value="72">Last 3 days</option>
             <option value="168">Last 7 days</option>
             <option value="720">Last 30 days</option>
         </select>
-        <select class="form-select" id="topic" aria-label="Topic"><option value="">All topics</option></select>
-        <select class="form-select" id="country" aria-label="Country"><option value="">Everywhere</option></select>
+        <select class="select" id="topic" aria-label="Topic"><option value="">All topics</option></select>
+        <select class="select" id="country" aria-label="Place"><option value="">Everywhere</option></select>
     </div>
 </div>
-
-<div id="problems"></div>
-<div class="card mb-4" id="overview-card" hidden>
-    <div class="card-header"><i class="bi bi-compass"></i> Today at a glance</div>
-    <div class="card-body"><p class="overview" id="overview"></p></div>
-</div>
-<div class="row mb-4">
-    <div class="col-md-4"><div class="card stat"><b id="recent-stories">–</b><span>stories in 24 hours</span></div></div>
-    <div class="col-md-4"><div class="card stat"><b id="recent-articles">–</b><span>articles in 24 hours</span></div></div>
-    <div class="col-md-4"><div class="card stat"><b id="total-articles">–</b><span>articles stored</span></div></div>
-</div>
-<div class="card"><div id="stories"><p class="story text-muted">Loading…</p></div></div>
+<div id="stories"><p class="card empty">Loading…</p></div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/stories.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/topics.js') }}"></script>
+<script src="{{ url_for('static', filename='js/stories.js') }}"></script>
+{% endblock %}

@@ -2,6 +2,8 @@
 
 import csv
 import json
+import re
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -94,6 +96,36 @@ def test_settings_are_saved_on_the_server(web):
     assert (values["topics"], values["brief_stories"]) == (["energy"], 7)
     refused = web.put("/api/settings", json={"topics": ["gossip"]}, headers=WRITE)
     assert refused.status_code == 400 and "gossip" in refused.json["error"]
+
+
+def test_choosing_topics_changes_the_stories_and_nothing_else(web, article):
+    assert web.get("/api/stats").json["topics"] == {"energy": 1}
+    before = web.get("/api/settings").json["values"]
+    choice = {"topics": [], "excluded_topics": ["energy"]}
+    assert web.put("/api/settings", json=choice, headers=WRITE).status_code == 200
+    assert web.get("/api/settings").json["values"] == before | choice
+    assert web.get("/api/stories").json["stories"] == [] and len(web.get("/api/stories?topic=energy").json["stories"]) == 1
+    assert web.get("/api/stats").json["topics"] == {"energy": 1}  # the panel still says what is hidden
+
+
+@pytest.mark.parametrize("path", ["/", "/articles", "/watchlist", "/entities", "/alerts", "/settings", "/story/1", "/nowhere"])
+def test_every_page_has_the_theme_switch_and_finds_its_files(web, article, path):
+    page = web.get(path).text
+    head = page.split("</head>")[0]
+    assert head.index("js/theme.js") < head.index("css/app.css")  # so the chosen theme shows from the start
+    assert 'data-theme-choice="day"' in page and 'data-theme-choice="night"' in page
+    for name in re.findall(r'(?:src|href)="(/static/[^"]+)"', page):
+        assert web.get(name).status_code == 200, name
+
+
+def test_scripts_only_use_elements_their_page_has(web, article):
+    pages = {"stories": "/", "settings": "/settings", "articles": "/articles", "watchlist": "/watchlist", "entities": "/entities",
+             "alerts": "/alerts", "story": "/story/1"}
+    folder = Path(webapp.__file__).parent / "static" / "js"
+    for name, path in pages.items():
+        script = (folder / f"{name}.js").read_text()
+        present = set(re.findall(r'id="([^"]+)"', web.get(path).text)) | set(re.findall(r"id: '([^']+)'", script))
+        assert set(re.findall(r"\$\('#([\w-]+)'\)", script)) <= present, name
 
 
 def test_keys_can_be_set_but_never_read_back(web):

@@ -21,40 +21,42 @@ function describe(alert) {
 
 const showHistory = alert => attempt(async () => {
     const {triggers} = await api(`/api/alerts/${alert.id}/triggers`);
-    openDialog(`${alert.name}: history`, triggers.length === 0 ? note('It has not fired yet.') : h('table', {class: 'table'},
+    openDialog(`${alert.name}: history`, triggers.length === 0 ? note('It has not fired yet.') : h('div', {class: 'scroll'}, h('table', {},
         h('thead', {}, h('tr', {}, ['When', 'Why', 'Delivered'].map(t => h('th', {}, t)))),
         h('tbody', {}, triggers.map(t => h('tr', {}, h('td', {class: 'nowrap'}, when(t.triggered_at)), h('td', {}, t.reason),
-            h('td', {}, t.delivered ? badge('yes', 'success') : badge(t.error || 'no', 'danger')))))));
+            h('td', {}, t.delivered ? badge('yes', 'good') : badge(t.error || 'no', 'bad'))))))));
 });
 
-function alertRow(alert) {
+function alertCard(alert) {
     const change = (action, done) => attempt(async () => { await action(); await loadAlerts(); }, done);
-    return h('div', {class: alert.enabled ? 'story' : 'story dim'}, h('div', {class: 'd-flex justify-content-between align-items-start flex-wrap gap-3'},
-        h('div', {}, h('h3', {}, alert.name), h('p', {}, describe(alert)),
-            meta(DELIVERY[alert.delivery_method] || alert.delivery_method,
-                `fired ${plural(alert.trigger_count, 'time')}`, alert.last_triggered && `last ${ago(alert.last_triggered)}`)),
-        h('div', {class: 'd-flex gap-2'},
-            h('button', {class: 'btn btn-sm btn-outline-secondary', onclick: () => showHistory(alert)}, 'History'),
-            h('button', {class: 'btn btn-sm btn-outline-secondary', onclick: () => change(
-                () => api(`/api/alerts/${alert.id}/toggle`, {method: 'POST'}))}, alert.enabled ? 'Turn off' : 'Turn on'),
-            h('button', {class: 'btn btn-sm btn-outline-danger', onclick: () => {
-                if (confirm(`Delete the alert "${alert.name}" and its history?`)) {
-                    change(() => api(`/api/alerts/${alert.id}`, {method: 'DELETE'}), 'Deleted');
-                }
-            }}, 'Delete'))));
+    return h('article', {class: alert.enabled ? 'card item' : 'card item paused'},
+        tagLine(DELIVERY[alert.delivery_method] || alert.delivery_method, '', alert.enabled ? 'on' : 'off'),
+        h('h3', {}, alert.name), h('p', {}, describe(alert)),
+        h('div', {class: 'foot'},
+            h('span', {}, [`Fired ${plural(alert.trigger_count, 'time')}`, alert.last_triggered && `last ${ago(alert.last_triggered)}`].filter(Boolean).join(', ')),
+            h('div', {class: 'buttons'},
+                h('button', {class: 'btn', onclick: () => showHistory(alert)}, 'History'),
+                h('button', {class: 'btn', onclick: () => change(
+                    () => api(`/api/alerts/${alert.id}/toggle`, {method: 'POST'}))}, alert.enabled ? 'Turn off' : 'Turn on'),
+                h('button', {class: 'btn danger', onclick: () => {
+                    if (confirm(`Delete the alert "${alert.name}" and its history?`)) {
+                        change(() => api(`/api/alerts/${alert.id}`, {method: 'DELETE'}), 'Deleted');
+                    }
+                }}, 'Delete'))));
 }
 
 const loadAlerts = () => load('#alerts', async () => {
     const {alerts} = await api('/api/alerts');
-    show('#alerts', alerts.length ? alerts.map(alertRow) : h('p', {class: 'story text-muted'}, 'No alerts yet.'));
+    show('#alerts', alerts.length ? alerts.map(alertCard) : empty('No alerts yet.'));
+    $('#subhead').textContent = `${plural(alerts.length, 'Alert')} / ${alerts.filter(alert => alert.enabled).length} on`;
 });
 
 function drawValue() {
     const type = $('#type').value;
     $('#value-label').textContent = FIELDS[type].label;
     show('#value-slot', type === 'topic'
-        ? h('select', {class: 'form-select', id: 'value'}, topics.map(t => h('option', {value: t}, capital(t))))
-        : h('input', {class: 'form-control', id: 'value', required: true, type: type === 'volume' ? 'number' : 'text', min: 1}));
+        ? h('select', {class: 'select', id: 'value'}, topics.map(t => h('option', {value: t}, capital(t))))
+        : h('input', {class: 'input', id: 'value', required: true, type: type === 'volume' ? 'number' : 'text', min: 1}));
 }
 
 $('#type').addEventListener('change', drawValue);

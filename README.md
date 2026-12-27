@@ -2,7 +2,7 @@
 
 A personal news brief that runs on your own Mac. Each morning it reads dozens of RSS feeds and up to four news APIs, groups reports of the same event into one story, ranks the stories, and gives you a single page to read: in the terminal, in a local dashboard, and as a Markdown file.
 
-![The TerraIntel dashboard, with an overview of the day and ranked stories](docs/images/dashboard.png)
+![The TerraIntel dashboard at night, with your priority topics, the top story and an overview of the day](docs/images/dashboard.png)
 
 - **One story, many outlets.** Twenty reports of one event become a single entry with a summary, why it matters, and links to every outlet.
 - **Shows where outlets disagree.** When two reports contradict each other on a fact, such as a death toll, the story says who reports what.
@@ -43,6 +43,8 @@ terraintel schedule on
 ```
 
 **[All commands and dashboard controls](docs/COMMANDS.md)**
+
+The dashboard has a day and a night theme. **Change topics**, at the top of its first page, sets which topics rank higher and which stay out.
 
 The program and its data are installed to `~/Library/Application Support/TerraIntel`, because macOS does not let scheduled jobs read `~/Documents`. Run `./install.sh` again after changing the code. On Linux the installer uses `~/.local/share/terraintel`, but the daily schedule and desktop notifications are only for macOS.
 
@@ -88,7 +90,7 @@ The default model is Claude Haiku 5.5. A real run on 26 December 2026 read 511 a
 
 ## Privacy
 
-Article text is sent to Anthropic when Claude is on. Beyond that, TerraIntel only contacts the news sites and APIs it reads, and wherever you choose to send alerts. The dashboard loads its fonts from Google and its icons from jsDelivr. Keys are kept in `.env` in the data folder, readable only by you. The dashboard has no password, so avoid `--host`.
+Article text is sent to Anthropic when Claude is on. Beyond that, TerraIntel only contacts the news sites and APIs it reads, and wherever you choose to send alerts. The dashboard loads its fonts from Google, and the chart on a watchlist item's page loads Chart.js from jsDelivr. Keys are kept in `.env` in the data folder, readable only by you. The dashboard has no password, so avoid `--host`.
 
 ## Develop
 

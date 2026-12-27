@@ -1,40 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Entities - TerraIntel{% endblock %}
+{% block heading %}Entities{% endblock %}
 {% block content %}
-<h1><i class="bi bi-people"></i> Entities</h1>
-<p class="text-muted mb-4">People, organizations and places named in your articles</p>
-<div class="row mb-4">
-    <div class="col-md-3"><div class="card stat"><b id="count-all">–</b><span>in total</span></div></div>
-    <div class="col-md-3"><div class="card stat"><b id="count-PERSON">–</b><span>people</span></div></div>
-    <div class="col-md-3"><div class="card stat"><b id="count-ORG">–</b><span>organizations</span></div></div>
-    <div class="col-md-3"><div class="card stat"><b id="count-GPE">–</b><span>places</span></div></div>
-</div>
-<div class="card mb-4">
-    <div class="card-body">
-        <form id="filters" class="row g-3">
-            <div class="col-md-6"><input type="search" class="form-control" name="search" placeholder="Search names…" aria-label="Search"></div>
-            <div class="col-md-3">
-                <select class="form-select" name="type" aria-label="Kind">
-                    <option value="">Every kind</option>
-                    <option value="person">People</option>
-                    <option value="org">Organizations</option>
-                    <option value="gpe">Places</option>
-                    <option value="event">Events</option>
-                    <option value="product">Products</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <select class="form-select" name="sort" aria-label="Order">
-                    <option value="articles">Most articles</option>
-                    <option value="mentions">Most mentions</option>
-                    <option value="recent">Seen most recently</option>
-                </select>
-            </div>
-        </form>
+<section class="card stats">
+    <div class="figures">
+        <div><span class="label">People</span><b id="count-PERSON">–</b></div>
+        <div><span class="label">Organizations</span><b id="count-ORG">–</b></div>
+        <div><span class="label">Places</span><b id="count-GPE">–</b></div>
     </div>
-</div>
-<div class="alert alert-warning mb-4" id="old" hidden>These names come from the earlier version and many are wrong. They are replaced once Claude has read some articles.</div>
-<div class="card"><div class="card-body table-responsive" id="entities"></div></div>
-<nav id="pager" aria-label="Pages"></nav>
+    <p class="dim">Named in your articles</p>
+</section>
+<form id="filters" class="card fields" role="search">
+    <input type="search" class="input wide" name="search" placeholder="Search names…" aria-label="Search">
+    <select class="select" name="type" aria-label="Kind">
+        <option value="">Every kind</option>
+        <option value="person">People</option>
+        <option value="org">Organizations</option>
+        <option value="gpe">Places</option>
+        <option value="event">Events</option>
+        <option value="product">Products</option>
+    </select>
+    <select class="select" name="sort" aria-label="Order">
+        <option value="articles">Most articles</option>
+        <option value="mentions">Most mentions</option>
+        <option value="recent">Seen most recently</option>
+    </select>
+</form>
+<div class="note warn" id="old" hidden>These names come from the earlier version and many are wrong. They are replaced once Claude has read some articles.</div>
+<div class="card scroll" id="entities"><p class="empty">Loading…</p></div>
+<nav id="pager" aria-label="More entities"></nav>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/entities.js') }}"></script>{% endblock %}

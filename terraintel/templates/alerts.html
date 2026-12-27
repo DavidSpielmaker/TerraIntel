@@ -1,29 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Alerts - TerraIntel{% endblock %}
+{% block heading %}Alerts{% endblock %}
 {% block content %}
-<h1><i class="bi bi-bell"></i> Alerts</h1>
-<p class="text-muted mb-4">Checked after every run. Each article is reported once per alert.</p>
-<div class="card mb-4">
-    <div class="card-header"><i class="bi bi-plus-circle"></i> New alert</div>
-    <div class="card-body">
-        <form id="add" class="row g-3">
-            <div class="col-md-3"><label class="form-label" for="name">Name</label><input class="form-control" id="name" maxlength="200" required></div>
-            <div class="col-md-3">
-                <label class="form-label" for="type">Fires on</label>
-                <select class="form-select" id="type">
-                    <option value="keyword">Keywords</option>
-                    <option value="entity">A person, group or place</option>
-                    <option value="topic">A topic</option>
-                    <option value="volume">Number of articles</option>
-                </select>
-            </div>
-            <div class="col-md-3"><label class="form-label" for="value" id="value-label"></label><span id="value-slot"></span></div>
-            <div class="col-md-3"><span class="form-label">&nbsp;</span><button class="btn btn-primary w-100">Create</button></div>
-        </form>
-        <p class="text-muted mt-3"><small>These show as desktop notifications. For email, Slack, Discord or webhooks, and alerts on tone, use
-            <code>terraintel alert add --help</code>.</small></p>
-    </div>
-</div>
-<div class="card" id="alerts"></div>
+<section class="card">
+    <h2 class="label">New alert</h2>
+    <p class="dim">Alerts are checked after every run. Each article is reported once per alert.</p>
+    <form id="add" class="fields">
+        <div><label for="name">Name</label><input class="input" id="name" maxlength="200" required></div>
+        <div class="wide">
+            <label for="type">Fires on</label>
+            <select class="select" id="type">
+                <option value="keyword">Keywords</option>
+                <option value="entity">A person, group or place</option>
+                <option value="topic">A topic</option>
+                <option value="volume">Number of articles</option>
+            </select>
+        </div>
+        <div class="wide"><label for="value" id="value-label"></label><div id="value-slot"></div></div>
+        <button class="btn primary">Create</button>
+    </form>
+    <p class="dim small">These show as desktop notifications. For email, Slack, Discord or webhooks, and alerts on tone, use
+        <code>terraintel alert add --help</code>.</p>
+</section>
+<div class="cards" id="alerts"><p class="card empty">Loading…</p></div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}

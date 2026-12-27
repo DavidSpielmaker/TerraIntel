@@ -23,21 +23,18 @@ function safeUrl(url) {
     return /^(https?:\/\/|\/(?!\/))/i.test(String(url).trim()) ? url : '#';
 }
 
-const icon = name => h('i', {class: `bi bi-${name}`, 'aria-hidden': 'true'});
-const badge = (text, kind = 'secondary') => h('span', {class: `badge bg-${kind}`}, text);
-const note = (text, kind = 'info') => h('div', {class: `alert alert-${kind}`}, text);
+/* `kind` is good, bad or warn. */
+const badge = (text, kind = '') => h('span', {class: `badge ${kind}`}, text);
+const note = (text, kind = '') => h('div', {class: `note ${kind}`}, text);
+const empty = text => h('p', {class: 'card empty'}, text);
 const outside = (url, ...text) => h('a', {href: url, target: '_blank', rel: 'noopener noreferrer'}, ...text);
-/* A row of small facts; plain text gets its own element so the spacing works. */
-const meta = (...facts) => h('div', {class: 'meta'},
-    facts.flat().filter(Boolean).map(fact => fact instanceof Node ? fact : h('span', {}, fact)));
 const plural = (n, word, many = word + 's') => `${Number(n).toLocaleString()} ${n === 1 ? word : many}`;
-/* A short list of links to stories that belong together. `remove` adds a button to take one out. */
-const storyLinks = (stories, remove) => h('ul', {class: 'developments'}, stories.map(story => h('li', {},
+/* Links to stories that belong together. `remove` adds a button to take one out. */
+const storyRows = (stories, remove) => stories.map(story => h('li', {class: 'row'},
     h('a', {href: `/story/${story.id}`}, story.headline),
-    h('span', {title: story.outlets.join(', ')},
-        ` ${story.source_count > 1 ? plural(story.source_count, 'outlet') : story.outlets[0]}, ${ago(story.last_published)}`),
+    h('span', {class: 'num dim', title: `${story.outlets.join(', ')}, ${ago(story.last_published)}`}, plural(story.article_count, 'article')),
     remove && h('button', {class: 'take-out', title: 'Does not belong here: give it an entry of its own',
-        'aria-label': `Take out: ${story.headline}`, onclick: () => remove(story)}, icon('x-lg')))));
+        'aria-label': `Take out: ${story.headline}`, onclick: () => remove(story)}, '×')));
 const capital = text => text ? text[0].toUpperCase() + text.slice(1) : '';
 
 function show(target, ...content) {
@@ -64,7 +61,7 @@ async function api(path, options = {}) {
 /* `undo`, if given, adds a button that calls it. */
 function toast(text, bad = false, undo = null) {
     const element = h('div', {class: bad ? 'toast bad' : 'toast', role: 'status'}, text,
-        undo && h('button', {class: 'btn btn-sm btn-ghost', onclick: () => { element.remove(); undo(); }}, 'Undo'));
+        undo && h('button', {class: 'btn', onclick: () => { element.remove(); undo(); }}, 'Undo'));
     $('#toasts').append(element);
     setTimeout(() => element.remove(), undo ? 15000 : bad ? 8000 : 4000);
 }
@@ -85,7 +82,7 @@ async function load(target, action) {
     try {
         await action();
     } catch (error) {
-        show(target, note(error.message, 'danger'));
+        show(target, note(error.message, 'bad'));
     }
 }
 
@@ -117,18 +114,36 @@ function options(select, values, label = v => v) {
     $(select).append(...values.map(v => h('option', {value: v}, label(v))));
 }
 
-const TONES = {positive: 'success', negative: 'danger', neutral: 'secondary'};
-const toneBadge = s => s && s.overall ? badge(s.overall, TONES[s.overall] || 'secondary') : null;
+const TONES = {positive: 'good', negative: 'bad'};
+const toneBadge = s => s && s.overall ? badge(s.overall, TONES[s.overall]) : null;
 
-function articleCard(article) {
-    return h('div', {class: 'story', 'data-article': article.id},
-        h('h3', {}, h('a', {href: '#', onclick: e => { e.preventDefault(); openArticle(article.id); }}, article.title)),
-        article.description && h('p', {}, article.description.length > 320 ? article.description.slice(0, 320) + '…' : article.description),
-        meta(badge(article.source || 'unknown', 'info'), toneBadge(article.sentiment),
-            article.topics.map(t => badge(t)), country(article.event_country || article.country),
-            h('span', {title: when(article.published_at)}, ago(article.published_at)),
-            outside(article.url, 'Open original ', icon('box-arrow-up-right'))));
+/* The top line of a card: what it is about on the left, and one more fact on the right. */
+const tagLine = (about, place, fact, hot = false) => h('div', {class: 'tag'},
+    h('span', {class: hot ? 'hot' : ''}, [about, country(place)].filter(Boolean).join(' / ')), fact);
+
+/* Claude's rating of a story, as a bar and in figures. */
+function rating(value) {
+    if (!value) return null;
+    const fill = h('span');
+    fill.style.width = `${value * 10}%`;
+    return h('span', {class: 'level', title: 'Significance, out of 10'}, h('span', {class: 'meter', 'aria-hidden': 'true'}, fill), `${value}/10`);
 }
+
+/* `extra` goes above the headline. */
+function articleCard(article, extra) {
+    const text = article.description || '';
+    const tone = article.sentiment && article.sentiment.overall;
+    return h('article', {class: 'card item', 'data-article': article.id},
+        tagLine(article.topics.slice(0, 2).join(' + '), article.event_country || article.country,
+            tone && h('span', {class: TONES[tone] || ''}, tone)),
+        extra,
+        h('h3', {}, h('button', {onclick: () => openArticle(article.id)}, article.title)),
+        text && h('p', {}, text.length > 320 ? text.slice(0, 320) + '…' : text),
+        h('div', {class: 'foot'},
+            h('span', {title: when(article.published_at)}, `${article.source || 'Unknown'}, ${ago(article.published_at)}`),
+            h('a', {class: 'quiet', href: article.url, target: '_blank', rel: 'noopener noreferrer'}, 'Open original')));
+}
+const articleCards = articles => articles.map(article => articleCard(article));
 
 function openArticle(id) {
     return attempt(async () => {
@@ -136,51 +151,86 @@ function openArticle(id) {
         const place = [a.city, a.state, country(a.event_country)].filter(Boolean).join(', ');
         openDialog(a.title,
             h('div', {class: 'stack'},
-                a.original_title && h('p', {class: 'text-muted'}, `Original headline: ${a.original_title}`),
-                meta(badge(a.source || 'unknown', 'info'), toneBadge(a.sentiment), a.topics.map(t => badge(t)),
-                    when(a.published_at), a.author && `By ${a.author}`, place && `In ${place}`,
-                    a.significance && `Significance ${a.significance}/10`),
-                a.description && h('p', {class: 'overview'}, a.description),
-                a.entities.length > 0 && h('div', {class: 'chips'}, a.entities.map(e => badge(e.name))),
-                a.content && h('details', {}, h('summary', {}, 'Full text'), h('p', {class: 'prose text-muted mt-3'}, a.content)),
-                h('div', {class: 'd-flex gap-2'},
-                    h('a', {href: a.url, target: '_blank', rel: 'noopener noreferrer', class: 'btn btn-primary'}, 'Open original'),
-                    a.story_id && h('a', {href: `/story/${a.story_id}`, class: 'btn btn-secondary'}, 'See the whole story'),
-                    a.published_at && h('button', {class: 'btn btn-ghost', onclick: () => moveArticles([a.id], a.story_id)},
+                a.original_title && h('p', {class: 'dim'}, `Original headline: ${a.original_title}`),
+                h('p', {class: 'num dim'}, [a.source, when(a.published_at), a.author && `by ${a.author}`, place && `in ${place}`,
+                    a.significance && `significance ${a.significance}/10`].filter(Boolean).join(', ')),
+                (a.topics.length > 0 || a.sentiment) && h('div', {class: 'badges'}, a.topics.map(t => badge(t)), toneBadge(a.sentiment)),
+                a.description && h('p', {class: 'prose'}, a.description),
+                a.entities.length > 0 && h('div', {class: 'badges names'}, a.entities.map(e => badge(e.name))),
+                a.content && h('details', {}, h('summary', {}, 'Full text'), h('p', {class: 'prose dim'}, a.content)),
+                h('div', {class: 'buttons'},
+                    h('a', {href: a.url, target: '_blank', rel: 'noopener noreferrer', class: 'btn primary'}, 'Open original'),
+                    a.story_id && h('a', {href: `/story/${a.story_id}`, class: 'btn'}, 'Whole story'),
+                    a.published_at && h('button', {class: 'btn', onclick: () => moveArticles([a.id], a.story_id)},
                         a.story_id ? 'Wrong story?' : 'Add to a story'))));
     });
 }
 
 function pager(target, data, go) {
     show(target, data.pages > 1 && h('div', {class: 'pager'},
-        h('button', {class: 'btn btn-sm btn-secondary', disabled: data.page <= 1, onclick: () => go(data.page - 1)}, 'Previous'),
+        h('button', {class: 'btn', disabled: data.page <= 1, onclick: () => go(data.page - 1)}, 'Previous'),
         `Page ${data.page} of ${data.pages.toLocaleString()}`,
-        h('button', {class: 'btn btn-sm btn-secondary', disabled: data.page >= data.pages, onclick: () => go(data.page + 1)}, 'Next')));
+        h('button', {class: 'btn', disabled: data.page >= data.pages, onclick: () => go(data.page + 1)}, 'Next')));
 }
 
-/* The run indicator in the navbar. Clicking it starts a run. */
-let wasRunning = false;
-async function refreshStatus() {
-    const element = $('#run-status');
-    let status;
-    try { status = await api('/api/status'); } catch { $('.status-text', element).textContent = 'Offline'; return; }
-    const last = status.last_run;
-    const kind = status.running ? 'active' : !last ? 'warn' : {ok: 'active', partial: 'warn'}[last.status] || 'bad';
-    element.className = `status-indicator status-${kind}`;
-    $('.status-text', element).textContent = status.running ? `${capital(status.stage || 'starting')}…`
-        : last ? `Updated ${ago(last.finished_at)}` : 'Fetch news';
-    element.title = status.running ? 'A run is in progress' : 'Fetch news now';
-    if (wasRunning && !status.running) document.dispatchEvent(new CustomEvent('run-finished', {detail: last}));
-    wasRunning = status.running;
-    setTimeout(refreshStatus, status.running ? 2500 : 60000);
+/* The panel about runs, on the pages that have one. Every page watches for the end of a run. */
+let wasRunning = false, statusTimer;
+const clock = value => {
+    const date = new Date(value);
+    return Date.now() - date < 24 * 3600 * 1000 ? date.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
+        : date.toLocaleDateString([], {day: 'numeric', month: 'short'});
+};
+
+function drawRun({running, stage, last_run: last}) {
+    if (!$('#run')) return;
+    $('#fetch').disabled = running;
+    $('#fetch').textContent = running ? 'Fetching…' : 'Fetch news';
+    $('#run-label').textContent = running ? 'Running now' : last && last.status === 'failed' ? 'Last run failed' : 'Last run';
+    $('#run-time').textContent = running ? capital(stage || 'starting') : last ? clock(last.finished_at) : 'Never';
+    $('#run-time').title = last && !running ? when(last.finished_at) : '';
+    $('#run-time').className = last && !running && last.status === 'failed' ? 'bad' : '';
+    if (!last) return;
+    const read = last.sources.filter(s => s.status !== 'skipped').flatMap(s => s.feeds.length ? s.feeds : [s]);
+    $('#run-new').textContent = last.new_articles.toLocaleString();
+    show('#run-sources', String(read.filter(s => s.status === 'ok').length), h('small', {}, `/${read.length}`));
 }
-$('#run-status').addEventListener('click', async () => {
-    if (wasRunning) return toast('A run is already in progress');
-    await attempt(async () => {
-        await api('/api/run', {method: 'POST'});
+
+function drawNextRun({loaded, times}) {
+    const now = new Date().toTimeString().slice(0, 5);
+    $('#run-next').textContent = loaded && times.length ? times.find(t => t > now) || times[0] : 'Off';
+}
+
+async function refreshStatus() {
+    clearTimeout(statusTimer);
+    let status;
+    try {
+        status = await api('/api/status');
+    } catch {
+        if ($('#run')) $('#run-label').textContent = 'Dashboard offline';
+        statusTimer = setTimeout(refreshStatus, 60000);
+        return;
+    }
+    drawRun(status);
+    if (wasRunning && !status.running) document.dispatchEvent(new CustomEvent('run-finished', {detail: status.last_run}));
+    wasRunning = status.running;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(refreshStatus, status.running ? 2500 : 60000);
+}
+
+if ($('#run')) {
+    $('#fetch').addEventListener('click', () => attempt(async () => {
+        $('#fetch').disabled = true;
+        try {
+            await api('/api/run', {method: 'POST'});
+        } catch (error) {
+            $('#fetch').disabled = false;
+            throw error;
+        }
         wasRunning = true;
-        $('.status-text', $('#run-status')).textContent = 'Starting…';
-        setTimeout(refreshStatus, 1500);
-    }, 'Fetching news. This takes a minute or more.');
-});
+        $('#run-label').textContent = 'Running now';
+        $('#run-time').textContent = 'Starting';
+        clearTimeout(statusTimer);
+        statusTimer = setTimeout(refreshStatus, 1500);
+    }, 'Fetching news. This takes a minute or more.'));
+}
 refreshStatus();

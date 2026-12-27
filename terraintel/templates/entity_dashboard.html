@@ -1,172 +1,46 @@
 {% extends "base.html" %}
-
-{% block title %}{{ item.name }} Dashboard - TerraIntel{% endblock %}
-
+{% macro controls(card) %}
+<div class="buttons" id="{{ card }}-controls">
+    <select class="select" id="{{ card }}-days" aria-label="Period">
+        <option value="7">Last 7 days</option>
+        <option value="14">Last 14 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="60">Last 60 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="0">All time</option>
+        <option value="custom">Choose dates</option>
+    </select>
+    <input type="date" class="select" id="{{ card }}-start-date" aria-label="From" hidden>
+    <input type="date" class="select" id="{{ card }}-end-date" aria-label="To" hidden>
+    <select class="select" id="{{ card }}-tone" aria-label="Tone">
+        <option value="all">Any tone</option>
+        <option value="positive">Positive</option>
+        <option value="neutral">Neutral</option>
+        <option value="negative">Negative</option>
+    </select>
+    <select class="select" id="{{ card }}-source" aria-label="Source"><option value="all">All sources</option></select>
+</div>
+{% endmacro %}
+{% block title %}{{ item.name }} - TerraIntel{% endblock %}
+{% block heading %}{{ item.name }}{% endblock %}
 {% block content %}
-<div class="row mb-4">
-    <div class="col-12">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="/watchlist">Watchlist</a></li>
-                <li class="breadcrumb-item active">{{ item.name }}</li>
-            </ol>
-        </nav>
-        <h1 id="entity-title">
-<span id="entity-name">{{ item.name }}</span>
-        </h1>
-        <p class="text-muted" id="entity-desc" data-id="{{ item.id }}">Tracking: {{ item.phrase_list | join(', ') }}</p>
+<section class="card stats" id="entity" data-id="{{ item.id }}">
+    <div class="figures">
+        <div><span class="label">All articles</span><b id="total-mentions">–</b></div>
+        <div><span class="label">Last 7 days</span><b id="recent-mentions">–</b></div>
+        <div><span class="label">Positive</span><b class="good" id="positive-count">–</b></div>
+        <div><span class="label">Negative</span><b class="bad" id="negative-count">–</b></div>
     </div>
-</div>
-
-<!-- Key Metrics -->
-<div class="row g-4 mb-4">
-    <div class="col-md-3">
-        <div class="card">
-            <div class="card-body text-center">
-                <h2 class="display-5" id="total-mentions">-</h2>
-                <p class="text-muted mb-0">Total Articles</p>
-                <small class="text-muted">All time</small>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card">
-            <div class="card-body text-center">
-                <h2 class="display-5" id="recent-mentions">-</h2>
-                <p class="text-muted mb-0">Last 7 Days</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card border-success">
-            <div class="card-body text-center">
-                <h2 class="display-5 text-success" id="positive-count">-</h2>
-                <p class="text-muted mb-0">Positive</p>
-                <small class="text-muted">Sentiment</small>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card border-danger">
-            <div class="card-body text-center">
-                <h2 class="display-5 text-danger" id="negative-count">-</h2>
-                <p class="text-muted mb-0">Negative</p>
-                <small class="text-muted">Sentiment</small>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Sentiment Timeline -->
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
-                <h5 class="mb-0"><i class="bi bi-graph-up"></i> Sentiment Over Time</h5>
-                <div class="d-flex gap-2 flex-wrap mt-2 mt-md-0">
-                    <!-- Date Range Type -->
-                    <select class="form-select form-select-sm" id="timeline-range-type" style="width: auto;">
-                        <option value="preset">Quick Range</option>
-                        <option value="custom">Custom Range</option>
-                    </select>
-
-                    <!-- Preset Date Range Filter -->
-                    <select class="form-select form-select-sm" id="timeline-days" style="width: auto;">
-                        <option value="7">Last 7 Days</option>
-                        <option value="14">Last 14 Days</option>
-                        <option value="30" selected>Last 30 Days</option>
-                        <option value="60">Last 60 Days</option>
-                        <option value="90">Last 90 Days</option>
-                        <option value="0">All Time</option>
-                    </select>
-
-                    <!-- Custom Date Range Inputs -->
-                    <input type="date" class="form-control form-control-sm" id="timeline-start-date" style="width: auto; display: none;">
-                    <span id="date-separator" style="display: none; align-self: center;">to</span>
-                    <input type="date" class="form-control form-control-sm" id="timeline-end-date" style="width: auto; display: none;">
-
-                    <!-- Sentiment Type Filter -->
-                    <select class="form-select form-select-sm" id="timeline-sentiment" style="width: auto;">
-                        <option value="all">All Sentiments</option>
-                        <option value="positive">Positive Only</option>
-                        <option value="neutral">Neutral Only</option>
-                        <option value="negative">Negative Only</option>
-                    </select>
-
-                    <!-- Source Filter -->
-                    <select class="form-select form-select-sm" id="timeline-source" style="width: auto;">
-                        <option value="all">All Sources</option>
-                        
-                    </select>
-                </div>
-            </div>
-            <div class="card-body">
-                <p class="text-muted" id="no-tone" hidden>No tone data in this period. Claude rates each article's tone once it is set up; older ratings appear under "All Time".</p>
-                <canvas id="sentimentTimeline" height="80"></canvas>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Articles -->
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
-                <h5 class="mb-0"><i class="bi bi-newspaper"></i> Articles Mentioning This Entity</h5>
-                <div class="d-flex gap-2 flex-wrap mt-2 mt-md-0">
-                    <!-- Date Range Type -->
-                    <select class="form-select form-select-sm" id="articles-range-type" style="width: auto;">
-                        <option value="preset">Quick Range</option>
-                        <option value="custom">Custom Range</option>
-                    </select>
-
-                    <!-- Preset Date Range Filter -->
-                    <select class="form-select form-select-sm" id="articles-days" style="width: auto;">
-                        <option value="7">Last 7 Days</option>
-                        <option value="14">Last 14 Days</option>
-                        <option value="30" selected>Last 30 Days</option>
-                        <option value="60">Last 60 Days</option>
-                        <option value="90">Last 90 Days</option>
-                        <option value="0">All Time</option>
-                    </select>
-
-                    <!-- Custom Date Range Inputs -->
-                    <input type="date" class="form-control form-control-sm" id="articles-start-date" style="width: auto; display: none;">
-                    <span id="articles-date-separator" style="display: none; align-self: center;">to</span>
-                    <input type="date" class="form-control form-control-sm" id="articles-end-date" style="width: auto; display: none;">
-
-                    <!-- Sentiment Filter -->
-                    <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-sm btn-outline-secondary active" id="filter-all" data-tone="all">
-                            All
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" data-tone="positive">
-                            Positive
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-tone="neutral">
-                            Neutral
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger" data-tone="negative">
-                            Negative
-                        </button>
-                    </div>
-
-                    <!-- Source Filter -->
-                    <select class="form-select form-select-sm" id="articles-source" style="width: auto;">
-                        <option value="all">All Sources</option>
-                        
-                    </select>
-                </div>
-            </div>
-            <div class="card-body">
-                <div id="articles-list">
-                    <p class="text-muted">Loading…</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+    <p class="dim">Tracking: {{ item.phrase_list | join(', ') }}</p>
+</section>
+<section class="card">
+    <div class="bar"><h2 class="label">Tone over time</h2>{{ controls('timeline') }}</div>
+    <p class="dim gap" id="no-tone" hidden>No tone data in this period. Claude rates each article's tone once it is set up. Older ratings appear under “All time”.</p>
+    <div class="chart" id="chart"><canvas id="sentimentTimeline" role="img" aria-label="Positive, neutral and negative articles per day"></canvas></div>
+</section>
+<div class="bar section"><h2 class="label">Articles</h2>{{ controls('articles') }}</div>
+<div class="cards" id="articles-list"><p class="card empty">Loading…</p></div>
+<p class="dim" id="shown" hidden></p>
 {% endblock %}
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>

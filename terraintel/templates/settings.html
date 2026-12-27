@@ -1,28 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Settings - TerraIntel{% endblock %}
+{% block heading %}Settings{% endblock %}
 {% block content %}
-<h1><i class="bi bi-gear"></i> Settings</h1>
-<div class="row g-4">
-    <div class="col-lg-6 stack">
-        <form class="card" id="form">
-            <div class="card-header"><i class="bi bi-sliders"></i> Your brief</div>
-            <div class="card-body stack" id="fields"><p class="text-muted">Loading…</p></div>
-        </form>
-    </div>
-    <div class="col-lg-6">
-        <div class="card mb-4">
-            <div class="card-header"><i class="bi bi-calendar-check"></i> Daily run</div>
-            <div class="card-body stack" id="schedule"></div>
-        </div>
-        <div class="card mb-4">
-            <div class="card-header"><i class="bi bi-key"></i> API keys</div>
-            <div class="card-body stack" id="keys"></div>
-        </div>
-        <div class="card">
-            <div class="card-header"><i class="bi bi-activity"></i> Last run, by source</div>
-            <div class="card-body stack" id="sources"></div>
-        </div>
+{% include "_run.html" %}
+<section class="card topics" aria-labelledby="topics-title">
+    <h2 class="label hot" id="topics-title">Your priority topics</h2>
+    <div id="chooser" class="open-chooser"><p>Loading…</p></div>
+</section>
+<div class="split even">
+    <form class="card" id="form">
+        <h2 class="label">Your brief</h2>
+        <div class="stack" id="fields"><p class="dim">Loading…</p></div>
+    </form>
+    <div class="stack">
+        <section class="card"><h2 class="label">Daily run</h2><div class="stack" id="schedule"></div></section>
+        <section class="card"><h2 class="label">API keys</h2><div class="stack loose" id="keys"></div></section>
+        <section class="card"><h2 class="label">Last run, by source</h2><div class="stack" id="sources"></div></section>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/settings.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/topics.js') }}"></script>
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

@@ -31,6 +31,21 @@ brew install pango
 "$HOME/Library/Application Support/TerraIntel/app/bin/pip" install weasyprint
 ```
 
+## Choose your topics
+
+| To do this | In the dashboard | In the terminal |
+|---|---|---|
+| Rank topics higher | **Change topics** at the top of the Stories page, then **Priority** | `terraintel settings set topics politics,security,energy` |
+| Leave topics out | **Change topics**, then **Hide** | `terraintel settings set excluded_topics sports,entertainment` |
+
+The dashboard saves each choice at once and ranks the stories again. In the terminal, the list you give replaces the old one. Stories with a priority topic have an orange label. A hidden topic still shows its stories when you pick it in the topic menu above the stories.
+
+## Dashboard controls
+
+- **Day** and **Night**, at the top right, switch the theme. The browser remembers your choice, and night is the default.
+- **Fetch news**, on the Stories and Settings pages, starts a run. The panel next to it shows the last run and when the next one is due.
+- Under **More stories**, choose a headline to open its summary in place.
+
 ## Correct a grouping
 
 Every correction is saved, and later runs keep it.

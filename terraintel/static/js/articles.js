@@ -5,8 +5,8 @@ const loadArticles = (page = 1) => load('#articles', async () => {
     const query = new URLSearchParams([...new FormData(form)].filter(([, value]) => value));
     query.set('page', page);
     const data = await api(`/api/articles?${query}`);
-    $('#total').textContent = plural(data.total, 'article');
-    show('#articles', data.articles.length ? data.articles.map(articleCard) : h('p', {class: 'story text-muted'}, 'No articles match.'));
+    $('#subhead').textContent = `${plural(data.total, 'Article')}${query.size > 1 ? ' found' : ''}`;
+    show('#articles', data.articles.length ? articleCards(data.articles) : empty('No articles match.'));
     pager('#pager', data, p => { loadArticles(p); window.scrollTo(0, 0); });
 });
 

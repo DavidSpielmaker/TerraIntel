@@ -1,27 +1,26 @@
 'use strict';
 
-const KINDS = {Person: '👤', Organization: '🏢', Topic: '💬', Location: '📍', Custom: '⭐'};
-
 function itemCard(item) {
     const change = (action, done) => attempt(async () => { await action(); await loadItems(); }, done);
-    return h('div', {class: 'col-md-4'}, h('div', {class: item.enabled ? 'card' : 'card dim'}, h('div', {class: 'card-body stack'},
-        h('h5', {}, h('a', {href: `/entity/${item.id}`}, `${KINDS[item.category] || '⭐'} ${item.name}`)),
-        h('p', {}, plural(item.article_count, 'article'), h('span', {class: 'text-muted'}, ` · ${item.recent_count} in 24 hours`)),
-        h('p', {class: 'text-muted'}, h('small', {}, item.search_phrases.join(', '))),
-        h('div', {class: 'd-flex gap-2'},
-            h('button', {class: 'btn btn-sm btn-outline-secondary', onclick: () => change(
+    return h('article', {class: item.enabled ? 'card item' : 'card item paused'},
+        tagLine(item.category, '', !item.enabled && 'paused'),
+        h('h3', {}, h('a', {href: `/entity/${item.id}`}, item.name)),
+        h('p', {}, item.search_phrases.join(', ')),
+        h('div', {class: 'foot'}, h('span', {}, `${plural(item.article_count, 'article')}, ${item.recent_count} in 24 hours`),
+            h('div', {class: 'buttons'}, h('button', {class: 'btn', onclick: () => change(
                 () => api(`/api/custom-entities/${item.id}/toggle`, {method: 'POST'}))}, item.enabled ? 'Pause' : 'Resume'),
-            h('button', {class: 'btn btn-sm btn-outline-danger', onclick: () => {
+            h('button', {class: 'btn danger', onclick: () => {
                 if (confirm(`Stop following ${item.name}? Its articles stay.`)) {
                     change(() => api(`/api/custom-entities/${item.id}`, {method: 'DELETE'}), 'Removed');
                 }
-            }}, 'Remove')))));
+            }}, 'Remove'))));
 }
 
 const loadItems = () => load('#items', async () => {
     const data = await api('/api/custom-entities');
     if (!$('#category').options.length) options('#category', data.categories);
-    show('#items', data.entities.length ? data.entities.map(itemCard) : note('Nothing followed yet.'));
+    show('#items', data.entities.length ? data.entities.map(itemCard) : empty('Nothing followed yet.'));
+    $('#subhead').textContent = `${data.entities.length} followed`;
 });
 
 $('#add').addEventListener('submit', async event => {

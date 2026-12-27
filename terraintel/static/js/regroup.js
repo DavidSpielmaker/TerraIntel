@@ -14,8 +14,8 @@ async function rewrite(stories) {
 
 /* Let the reader choose a story, by likeness or by searching. `extra` goes above the list. */
 function chooseStory(title, about, choose, extra) {
-    const list = h('div', {class: 'choices'}, h('p', {class: 'text-muted'}, 'Loading…'));
-    const search = h('input', {class: 'form-control', type: 'search', placeholder: 'Search stories by headline', 'aria-label': 'Search stories'});
+    const list = h('div', {class: 'choices'}, h('p', {class: 'dim'}, 'Loading…'));
+    const search = h('input', {class: 'input', type: 'search', placeholder: 'Search stories by headline', 'aria-label': 'Search stories'});
     let latest = 0, typing;
     const find = () => load(list, async () => {
         const mine = ++latest;
@@ -23,8 +23,8 @@ function chooseStory(title, about, choose, extra) {
         if (mine !== latest) return;
         show(list, stories.length ? stories.map(story => h('button', {class: 'choice', onclick: () => choose(story)},
             h('b', {}, story.headline),
-            h('span', {}, `${plural(story.article_count, 'article')} · ${story.outlets.slice(0, 3).join(', ')} · ${ago(story.last_published)}`)))
-            : h('p', {class: 'text-muted'}, 'No story from that week matches.'));
+            h('span', {}, `${plural(story.article_count, 'article')}, ${story.outlets.slice(0, 3).join(', ')}, ${ago(story.last_published)}`)))
+            : h('p', {class: 'dim'}, 'No story from that week matches.'));
     });
     search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(find, 250); });
     openDialog(title, h('div', {class: 'stack'}, extra, search, list));
@@ -47,8 +47,8 @@ function moveArticles(articles, from, whole = false) {
     if (from) about.story = from;
     chooseStory(articles.length === 1 ? 'Where does this article belong?' : `Where do these ${articles.length} articles belong?`,
         about, story => sendMove(articles, story.id, from),
-        !whole && h('div', {}, h('button', {class: 'btn btn-secondary', onclick: () => sendMove(articles, null, from)},
-            icon('plus-lg'), articles.length === 1 ? ' A story of its own' : ' A new story of their own')));
+        !whole && h('div', {}, h('button', {class: 'btn', onclick: () => sendMove(articles, null, from)},
+            articles.length === 1 ? 'A story of its own' : 'A new story of their own')));
 }
 
 async function shareEntry(story, other) {
