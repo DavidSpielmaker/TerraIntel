@@ -1,0 +1,23 @@
+name: Linux setup
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04-arm, kind: pi}  # the same kind of processor as a Raspberry Pi
+          - {os: ubuntu-24.04, kind: minimal}
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/linux_setup.sh ${{ matrix.kind }}

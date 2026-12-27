@@ -2,6 +2,7 @@
 
 import fcntl
 import plistlib
+import shutil
 import sqlite3
 import sys
 import threading
@@ -147,7 +148,7 @@ def test_job_runs_this_program_at_the_chosen_times():
 def test_schedule_refuses_protected_folders_and_replaces_the_old_job(monkeypatch, tmp_path):
     monkeypatch.setattr(scheduler.sys, "platform", "darwin")
     monkeypatch.setattr(scheduler, "protected_folder", lambda path: "Documents")
-    with pytest.raises(scheduler.SchedulerError, match="Documents"):
+    with pytest.raises(scheduler.JobError, match="Documents"):
         scheduler.install(["07:00"])
     assert not scheduler.plist_path().exists()
 
@@ -215,3 +216,33 @@ def test_import_copies_without_changing_the_original(tmp_path):
     assert "Gaza  1 articles" in call("watch").output
     again = call("import", str(old))
     assert again.exit_code == 1 and "already holds" in again.output
+
+
+def test_a_backup_moves_everything_to_another_computer(database, session, tmp_path, monkeypatch):
+    session.add(Article(title="Ferry strike ends", url="https://a.com", url_hash="h", published_at=utcnow()))
+    session.commit()
+    Settings(session).update({"topics": ["energy"]})
+    paths.env_path().write_text("NEWSAPI_KEY=abcdefgh1\n")
+    copy = tmp_path / "my backup"
+    assert call("backup", str(copy)).exit_code == 0 and [f.name for f in copy.iterdir()] == ["terraintel.db"]
+    again = call("backup", str(copy), "--keys")
+    assert again.exit_code == 1 and "--replace" in again.output
+    assert call("backup", str(copy), "--keys", "--replace").exit_code == 0
+    assert (copy / ".env").stat().st_mode & 0o777 == 0o600 and {f.name for f in copy.iterdir()} == {"terraintel.db", ".env"}
+    assert call("backup", str(paths.home()), "--replace").exit_code == 1
+
+    monkeypatch.setenv("TERRAINTEL_HOME", str(tmp_path / "pi"))
+    assert "Ready: 1 articles" in call("import", str(copy)).output
+    assert paths.env_path().read_text() == "NEWSAPI_KEY=abcdefgh1\n" and "energy" in call("settings").output
+
+
+def test_import_reads_a_plain_copy_of_the_data_folder(database, session, tmp_path, monkeypatch):
+    session.add(Article(title="Ferry strike ends", url="https://a.com", url_hash="h", published_at=utcnow()))
+    session.commit()
+    session.close()
+    database.engine.dispose()
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    shutil.copy(database.path, copy)
+    monkeypatch.setenv("TERRAINTEL_HOME", str(tmp_path / "pi"))
+    assert "Ready: 1 articles" in call("import", str(copy)).output

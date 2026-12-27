@@ -1,4 +1,4 @@
-"""The scheduled run, as a launchd job on macOS."""
+"""The scheduled run: a launchd job on macOS, a systemd timer on Linux (systemd.py)."""
 
 import os
 import plistlib
@@ -6,18 +6,18 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from . import paths
+from . import paths, systemd
+from .systemd import JobError
+from .textutil import iso_z
 
 LABEL = "com.terraintel.run"
 OLD_LABEL = "com.terraintel.dailyfetch"
 PROTECTED = ("Documents", "Desktop", "Downloads")
-
-
-class SchedulerError(Exception):
-    pass
 
 
 def plist_path(label: str = LABEL) -> Path:
@@ -58,22 +58,29 @@ def _domain() -> str:
     return f"gui/{os.getuid()}"
 
 
-def _require_mac() -> None:
+def is_loaded() -> bool:
     if sys.platform != "darwin":
-        raise SchedulerError("scheduling is only built for macOS; elsewhere, have cron run: terraintel run")
+        return systemd.schedule_status()["loaded"]
+    return _launchctl("print", f"{_domain()}/{LABEL}").returncode == 0
 
 
-def is_loaded(label: str = LABEL) -> bool:
-    return sys.platform == "darwin" and _launchctl("print", f"{_domain()}/{label}").returncode == 0
+def next_run(times: List[str]) -> Optional[datetime]:
+    """The next of these times, given in this computer's own time zone, as UTC."""
+    now = datetime.now()
+    due = [now.replace(hour=int(t[:2]), minute=int(t[3:]), second=0, microsecond=0) + timedelta(days=day)
+           for t in times for day in (0, 1)]
+    later = [moment for moment in due if moment > now]
+    return min(later).astimezone(timezone.utc).replace(tzinfo=None) if later else None
 
 
 def install(times: List[str]) -> List[str]:
     """Install or update the job, and retire the old one. Returns what was done."""
-    _require_mac()
+    if sys.platform != "darwin":
+        return systemd.schedule(times)
     for path in (sys.prefix, os.path.dirname(__file__), str(paths.home())):
         folder = protected_folder(path)
         if folder:
-            raise SchedulerError(
+            raise JobError(
                 f"TerraIntel is running from {folder}, which macOS blocks background jobs from reading. "
                 "Install it first with ./install.sh, then use that copy.")
     done = []
@@ -89,13 +96,14 @@ def install(times: List[str]) -> List[str]:
     target.write_bytes(plistlib.dumps(build_plist(times)))
     result = _launchctl("bootstrap", _domain(), str(target))
     if result.returncode != 0:
-        raise SchedulerError(f"launchd refused the job: {result.stderr.strip() or result.returncode}")
+        raise JobError(f"launchd refused the job: {result.stderr.strip() or result.returncode}")
     done.append(f"Scheduled a run every day at {', '.join(times)}")
     return done
 
 
 def uninstall() -> bool:
-    _require_mac()
+    if sys.platform != "darwin":
+        return systemd.unschedule()
     present = plist_path().exists()
     _launchctl("bootout", f"{_domain()}/{LABEL}")
     plist_path().unlink(missing_ok=True)
@@ -104,14 +112,19 @@ def uninstall() -> bool:
 
 def status() -> dict:
     """Whether the job is installed, when it runs, and how it last ended."""
+    info = _mac_status() if sys.platform == "darwin" else systemd.schedule_status() | {"old_job": False}
+    upcoming = next_run(info["times"]) if info["loaded"] else None
+    return info | {"next": iso_z(upcoming), "zone": time.strftime("%Z")}
+
+
+def _mac_status() -> dict:
     info = {"installed": plist_path().exists(), "loaded": False, "times": [], "last_exit": None,
             "old_job": plist_path(OLD_LABEL).exists()}
     if info["installed"]:
         job = plistlib.loads(plist_path().read_bytes())
         info["times"] = [f"{t['Hour']:02}:{t['Minute']:02}" for t in job.get("StartCalendarInterval", [])]
-    if sys.platform == "darwin":
-        result = _launchctl("print", f"{_domain()}/{LABEL}")
-        info["loaded"] = result.returncode == 0
-        match = re.search(r"last exit code = (\d+)", result.stdout)
-        info["last_exit"] = int(match.group(1)) if match else None
+    result = _launchctl("print", f"{_domain()}/{LABEL}")
+    info["loaded"] = result.returncode == 0
+    match = re.search(r"last exit code = (\d+)", result.stdout)
+    info["last_exit"] = int(match.group(1)) if match else None
     return info

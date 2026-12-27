@@ -57,10 +57,10 @@ function keyRow([name, [label, link, about]]) {
 
 function drawSchedule() {
     const job = settings.schedule;
-    $('#subhead').textContent = job.loaded ? `Daily run at ${job.times.join(', ')}` : 'Daily run off';
+    $('#subhead').textContent = job.loaded ? `Daily run at ${job.times.join(', ')} ${job.zone}` : 'Daily run off';
     drawNextRun(job);
     show('#schedule',
-        h('p', {}, job.loaded ? `On, every day at ${job.times.join(', ')}.` : 'Off.', ' ',
+        h('p', {}, job.loaded ? `On, every day at ${job.times.join(', ')} ${job.zone}.` : 'Off.', ' ',
             job.last_exit ? h('span', {class: 'bad'}, `The last run ended with an error (${job.last_exit}).`) : null),
         h('p', {class: 'dim small'}, 'Turn it on, or apply a new time, with ', h('code', {}, 'terraintel schedule on'),
             '. Turn it off with ', h('code', {}, 'terraintel schedule off'), '.'),

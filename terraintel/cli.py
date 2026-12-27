@@ -4,12 +4,14 @@ import json
 import logging
 import logging.handlers
 import os
+import re
 import shutil
 import sqlite3
 import sys
 from contextlib import closing
 from datetime import timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import click
 from rich.console import Console
@@ -17,7 +19,7 @@ from rich.markup import escape
 from rich.table import Table
 from sqlalchemy import func, or_
 
-from . import __version__, paths, scheduler
+from . import __version__, paths, scheduler, systemd
 from .database import Alert, AlertTrigger, Article, Database, Run, Story, WatchItem, WatchMatch
 from .settings import API_KEYS, FIELDS, SettingError, Settings, api_key, save_api_key
 from .textutil import utcnow
@@ -47,7 +49,7 @@ def _log_to_file(verbose: bool) -> None:
 
 
 def _fail(message: str) -> None:
-    console.print(f"[red]{escape(message)}[/red]")
+    console.print(f"[red]{escape(message)}[/red]", soft_wrap=True)  # so that a command in it can be copied whole
     sys.exit(1)
 
 
@@ -223,11 +225,14 @@ def status():
         console.print(f"Stories       {session.query(func.count(Story.id)).scalar():,}")
         job = scheduler.status()
         if job["loaded"]:
-            console.print(f"Schedule      every day at {', '.join(job['times'])}")
+            console.print(f"Schedule      every day at {', '.join(job['times'])} {job['zone']}")
         else:
             console.print("Schedule      [yellow]off[/yellow] (turn on with: terraintel schedule on)")
         if job["old_job"]:
             console.print("              [yellow]the old, broken daily job is still installed[/yellow]")
+        port = systemd.dashboard_port()
+        if port:
+            console.print(f"Dashboard     always on at http://127.0.0.1:{port}")
         missing = [name for name in API_KEYS if not api_key(name)]
         if missing:
             console.print(f"Missing keys  {', '.join(missing)}")
@@ -247,10 +252,31 @@ def status():
 @cli.command()
 @click.option("--port", "-p", default=5050, show_default=True, type=click.IntRange(1024, 65535))
 @click.option("--host", default="127.0.0.1", show_default=True, help="Anything else exposes it to your network")
+@click.option("--name", "names", multiple=True, help="Also answer to this name, such as the computer's Tailscale name")
 @click.option("--open", "open_browser", is_flag=True, help="Open it in your browser")
-def web(port, host, open_browser):
+@click.option("--background", is_flag=True, help="Linux: keep it on, also after you log out or restart")
+@click.option("--stop", is_flag=True, help="Linux: turn the background dashboard off")
+def web(port, host, names, open_browser, background, stop):
     """Open the dashboard at http://127.0.0.1:5050."""
     from .webapp import serve
+    names = [urlsplit(name if "//" in name else f"//{name}").hostname or "" for name in names]
+    if not all(re.fullmatch(r"[a-z0-9.-]+", name) for name in names):
+        _fail("--name takes a host name, such as mypi.example.ts.net")
+    if stop or background:
+        if sys.platform == "darwin":
+            _fail("The background dashboard is only built for Linux. Here, run: terraintel web --open")
+        if host != "127.0.0.1":
+            _fail("The background dashboard only answers on this computer. See docs/HOSTING.md for private ways to reach it.")
+        try:
+            if stop:
+                console.print("The background dashboard is off" if systemd.stop_dashboard() else "It was not on")
+                return
+            _database()
+            for line in systemd.keep_dashboard(port, names):
+                console.print(escape(line), soft_wrap=True)
+        except systemd.JobError as error:
+            _fail(str(error))
+        return
     _database()
     if host not in ("127.0.0.1", "localhost", "::1"):
         console.print("[yellow]Anyone on your network can now read this and change its settings: "
@@ -260,7 +286,7 @@ def web(port, host, open_browser):
     if open_browser:
         click.launch(url)
     try:
-        serve(host, port)
+        serve(host, port, names)
     except OSError as error:
         _fail(f"Could not start on port {port}: {error.strerror or error}")
 
@@ -349,8 +375,8 @@ def schedule_on():
         times = Settings(session).schedule_times
     try:
         for line in scheduler.install(times):
-            console.print(escape(line))
-    except scheduler.SchedulerError as error:
+            console.print(escape(line), soft_wrap=True)
+    except scheduler.JobError as error:
         _fail(str(error))
 
 
@@ -359,7 +385,7 @@ def schedule_off():
     """Stop the daily run."""
     try:
         console.print("The daily run is off" if scheduler.uninstall() else "It was not on")
-    except scheduler.SchedulerError as error:
+    except scheduler.JobError as error:
         _fail(str(error))
 
 
@@ -532,10 +558,42 @@ def export(kind, output, hours, days, country, topic, source, title, description
         console.print(f"Saved {len(articles):,} articles to {escape(output)}")
 
 
+@cli.command()
+@click.argument("folder", type=click.Path(file_okay=False, path_type=Path))
+@click.option("--keys", is_flag=True, help="Copy your API keys too")
+@click.option("--replace", is_flag=True, help="Replace the copy already in FOLDER")
+def backup(folder, keys, replace):
+    """Copy your articles, corrections, watchlist and settings to FOLDER. Works during a run."""
+    _database()
+    copies = {paths.db_path(): folder / "terraintel.db"}
+    if keys and paths.env_path().exists():
+        copies[paths.env_path()] = folder / ".env"
+    if folder.resolve() == paths.home():
+        _fail("That is the data folder itself. Choose another one.")
+    existing = [target for target in copies.values() if target.exists()]
+    if existing and not replace:
+        _fail(f"{existing[0]} already exists. Choose another folder, or add --replace.")
+    folder.mkdir(parents=True, exist_ok=True)
+    for original, target in copies.items():
+        # Written next to the old copy first, so a full disk cannot cost you the old one.
+        fresh = target.with_name(target.name + ".new")
+        fresh.unlink(missing_ok=True)
+        os.close(os.open(fresh, os.O_CREAT | os.O_WRONLY, 0o600))
+        if original == paths.db_path():
+            with closing(sqlite3.connect(original)) as source, closing(sqlite3.connect(fresh)) as copy:
+                source.backup(copy)
+                copy.execute("PRAGMA journal_mode=DELETE")  # one plain file, with nothing beside it
+        else:
+            fresh.write_bytes(original.read_bytes())
+        fresh.replace(target)
+    console.print(f"Saved {copies[paths.db_path()].stat().st_size / 1e6:.0f} MB in {escape(str(folder))}"
+                  + (", with your API keys" if len(copies) > 1 else ""))
+
+
 @cli.command("import")
 @click.argument("folder", type=click.Path(exists=True, file_okay=False, path_type=Path))
 def import_old(folder):
-    """Copy articles, watchlist and keys from an older TerraIntel FOLDER. The originals are not changed."""
+    """Copy everything from a backup or an older TerraIntel FOLDER. The originals are not changed."""
     from .watch import import_json
     old = folder / "terraintel.db"
     target = paths.db_path()
@@ -549,7 +607,9 @@ def import_old(folder):
                 _fail(f"{target} already holds {count:,} articles. Move it away first if you want to import over it.")
             for leftover in (target, target.with_name(target.name + "-wal"), target.with_name(target.name + "-shm")):
                 leftover.unlink(missing_ok=True)
-        with closing(sqlite3.connect(f"file:{old}?mode=ro", uri=True)) as source, closing(sqlite3.connect(target)) as copy:
+        # A database that was closed properly has no -wal file. SQLite then only opens it read-only as "immutable".
+        mode = "mode=ro" if old.with_name("terraintel.db-wal").exists() else "immutable=1"
+        with closing(sqlite3.connect(f"{old.resolve().as_uri()}?{mode}", uri=True)) as source, closing(sqlite3.connect(target)) as copy:
             source.backup(copy)
         console.print(f"Copied the database ({old.stat().st_size / 1e6:.0f} MB)")
     env = folder / ".env"

@@ -23,9 +23,15 @@ if ! "${python:-false}" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>
     exit 1
 fi
 
+# Debian, Ubuntu and Raspberry Pi OS keep this part of Python in a package of its own.
+if ! "$python" -c 'import ensurepip, venv' 2>/dev/null; then
+    echo "Python's venv module is missing. Install it with: sudo apt install python3-venv" >&2
+    exit 1
+fi
+
 mkdir -p "$home"
 chmod 700 "$home"
-[ -x "$app/bin/python" ] || "$python" -m venv "$app"
+"$app/bin/python" -m pip --version >/dev/null 2>&1 || "$python" -m venv --clear "$app"
 echo "Installing into $app"
 "$app/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade "$here"
 # The version number may not have changed, so make sure the code itself is replaced.
@@ -34,6 +40,10 @@ echo "Installing into $app"
 bin="$HOME/.local/bin"
 mkdir -p "$bin"
 ln -sf "$app/bin/terraintel" "$bin/terraintel"
+# A background dashboard keeps running the old code until it is restarted.
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user try-restart terraintel-web.service 2>/dev/null || true
+fi
 echo "Installed $("$app/bin/terraintel" --version)"
 case ":$PATH:" in
     *":$bin:"*) echo "Try: terraintel status" ;;

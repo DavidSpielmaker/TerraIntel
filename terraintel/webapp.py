@@ -6,6 +6,7 @@ import sys
 from collections import Counter
 from contextlib import contextmanager
 from datetime import timedelta
+from typing import Iterable
 
 from flask import Flask, abort, g, jsonify, render_template, request
 from sqlalchemy import func, or_
@@ -95,7 +96,9 @@ def run_json(run: Run) -> dict:
 _FOR_LISTS = (selectinload(Article.summaries), selectinload(Article.translations), selectinload(Article.sentiment))
 
 
-def create_app(db_path=None, local_only: bool = True) -> Flask:
+def create_app(db_path=None, local_only: bool = True, names: Iterable[str] = ()) -> Flask:
+    """`names` are extra host names to answer to, for a private proxy such as Tailscale."""
+    known = LOCAL_HOSTS | set(names)
     app = Flask(__name__)
     app.json.sort_keys = False
     app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
@@ -106,7 +109,7 @@ def create_app(db_path=None, local_only: bool = True) -> Flask:
     def guard():
         # Checking Host stops other sites from reaching this one through DNS tricks.
         host = request.host.rsplit(":", 1)[0] if not request.host.endswith("]") else request.host
-        if local_only and host.lower() not in LOCAL_HOSTS:
+        if local_only and host.lower() not in known:
             abort(403, "This dashboard only answers on this computer")
         # Browsers will not send this header across sites, so other pages cannot change anything here.
         if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-TerraIntel") != "1":
@@ -459,6 +462,6 @@ def create_app(db_path=None, local_only: bool = True) -> Flask:
     return app
 
 
-def serve(host: str = "127.0.0.1", port: int = 5050) -> None:
-    app = create_app(local_only=host in ("127.0.0.1", "localhost", "::1"))
+def serve(host: str = "127.0.0.1", port: int = 5050, names: Iterable[str] = ()) -> None:
+    app = create_app(local_only=host in ("127.0.0.1", "localhost", "::1"), names=names)
     app.run(host=host, port=port, threaded=True, load_dotenv=False)  # else Flask reads the .env of the current folder

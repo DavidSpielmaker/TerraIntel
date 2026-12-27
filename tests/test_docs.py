@@ -10,7 +10,7 @@ import pytest
 from terraintel.cli import cli
 
 ROOT = Path(__file__).parent.parent
-FOUND = [(path.name, line) for path in (ROOT / "README.md", ROOT / "docs" / "COMMANDS.md")
+FOUND = [(path.name, line) for path in (ROOT / "README.md", ROOT / "docs" / "COMMANDS.md", ROOT / "docs" / "HOSTING.md")
          for line in re.findall(r"(?:^|`)terraintel ([a-z][^`\n]*)", path.read_text("utf-8"), re.MULTILINE)]
 
 

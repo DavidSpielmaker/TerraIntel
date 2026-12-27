@@ -1,6 +1,6 @@
 # TerraIntel
 
-A personal news brief that runs on your own Mac. Each morning it reads dozens of RSS feeds and up to four news APIs, groups reports of the same event into one story, ranks the stories, and gives you a single page to read: in the terminal, in a local dashboard, and as a Markdown file.
+A personal news brief that runs on your own Mac, Raspberry Pi or Linux server. Each morning it reads dozens of RSS feeds and up to four news APIs, groups reports of the same event into one story, ranks the stories, and gives you a single page to read: in the terminal, in a local dashboard, and as a Markdown file.
 
 ![The TerraIntel dashboard at night, with your priority topics, the top story and an overview of the day](docs/images/dashboard.png)
 
@@ -9,13 +9,13 @@ A personal news brief that runs on your own Mac. Each morning it reads dozens of
 - **Keeps situations together.** Separate developments in one situation share an entry, with each development listed under it.
 - **Correctable.** If a grouping is wrong, move the article. Every later run respects it.
 - **Cheap to run.** Claude Haiku reads and writes for about $0.35 per 1,000 articles.
-- **Yours.** Articles, keys and settings stay in a folder on your computer. There is no account and no server.
+- **Yours.** Articles, keys and settings stay in a folder on your computer. There is no account to create.
 
 Claude is optional. Without an Anthropic API key everything still works, with plainer summaries and rougher topics.
 
 ## Quick start
 
-You need macOS and Python 3.11 or newer.
+You need macOS or Linux, and Python 3.11 or newer.
 
 ```bash
 git clone https://github.com/DavidSpielmaker/TerraIntel.git
@@ -44,9 +44,11 @@ terraintel schedule on
 
 **[All commands and dashboard controls](docs/COMMANDS.md)**
 
+**[Run it on a Raspberry Pi or a small server](docs/HOSTING.md)**, so a sleeping laptop never misses a morning.
+
 The dashboard has a day and a night theme. **Change topics**, at the top of its first page, sets which topics rank higher and which stay out.
 
-The program and its data are installed to `~/Library/Application Support/TerraIntel`, because macOS does not let scheduled jobs read `~/Documents`. Run `./install.sh` again after changing the code. On Linux the installer uses `~/.local/share/terraintel`, but the daily schedule and desktop notifications are only for macOS.
+The program and its data are installed to `~/Library/Application Support/TerraIntel`, because macOS does not let scheduled jobs read `~/Documents`. On Linux the folder is `~/.local/share/terraintel`. Run `./install.sh` again after changing the code.
 
 ## How a run works
 
@@ -90,7 +92,7 @@ The default model is Claude Haiku 5.5. A real run on 26 December 2026 read 511 a
 
 ## Privacy
 
-Article text is sent to Anthropic when Claude is on. Beyond that, TerraIntel only contacts the news sites and APIs it reads, and wherever you choose to send alerts. The dashboard loads its fonts from Google, and the chart on a watchlist item's page loads Chart.js from jsDelivr. Keys are kept in `.env` in the data folder, readable only by you. The dashboard has no password, so avoid `--host`.
+Article text is sent to Anthropic when Claude is on. Beyond that, TerraIntel only contacts the news sites and APIs it reads, and wherever you choose to send alerts. The dashboard loads its fonts from Google, and the chart on a watchlist item's page loads Chart.js from jsDelivr. Keys are kept in `.env` in the data folder, readable only by you. The dashboard has no password, so avoid `--host`. [Private ways to reach it](docs/HOSTING.md#5-read-it-from-your-other-devices) from other devices are in the hosting guide.
 
 ## Develop
 
@@ -112,4 +114,4 @@ The tests use no network and no keys. `TERRAINTEL_HOME` keeps a development copy
 | `terraintel/links.py`, `regroup.py` | Your corrections to the grouping |
 | `terraintel/brief.py`, `alerts.py`, `watch.py` | What you see |
 | `terraintel/webapp.py`, `templates/`, `static/` | The dashboard |
-| `terraintel/scheduler.py` | The launchd job |
+| `terraintel/scheduler.py`, `systemd.py` | Background jobs on macOS and Linux |

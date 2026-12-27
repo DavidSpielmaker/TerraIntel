@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from terraintel import notify, scheduler
+from terraintel import notify, scheduler, systemd
 from terraintel.database import Article, Database
 from terraintel.settings import API_KEYS, FIELDS
 from terraintel.textutil import url_hash, utcnow
@@ -25,6 +25,9 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
     monkeypatch.setattr(notify.subprocess, "run", refuse)
     monkeypatch.setattr(scheduler, "_launchctl", lambda *a: SimpleNamespace(returncode=1, stdout="", stderr=""))
+    monkeypatch.setattr(systemd, "_systemctl", lambda *a: SimpleNamespace(returncode=1, stdout="", stderr=""))
+    monkeypatch.setattr(systemd, "_loginctl", lambda *a: SimpleNamespace(returncode=1, stdout="", stderr=""))
+    monkeypatch.setattr(systemd, "units_dir", lambda: tmp_path / "units")
     monkeypatch.setattr(scheduler, "plist_path", lambda label=scheduler.LABEL: tmp_path / "agents" / f"{label}.plist")
 
 

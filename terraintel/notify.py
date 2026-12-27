@@ -1,6 +1,7 @@
 """Desktop notifications."""
 
 import logging
+import shutil
 import subprocess
 import sys
 
@@ -17,9 +18,10 @@ def notify(title: str, message: str) -> bool:
         for line in _SCRIPT:
             command += ["-e", line]
         command += [title, message[:230]]
-    elif sys.platform.startswith("linux"):
+    elif shutil.which("notify-send"):
         command = ["notify-send", "--", title, message[:230]]
-    else:
+    else:  # a server without a screen
+        log.info("no desktop to show a notification on")
         return False
     try:
         subprocess.run(command, check=True, capture_output=True, timeout=15)

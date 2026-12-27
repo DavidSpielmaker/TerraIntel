@@ -195,9 +195,8 @@ function drawRun({running, stage, last_run: last}) {
     show('#run-sources', String(read.filter(s => s.status === 'ok').length), h('small', {}, `/${read.length}`));
 }
 
-function drawNextRun({loaded, times}) {
-    const now = new Date().toTimeString().slice(0, 5);
-    $('#run-next').textContent = loaded && times.length ? times.find(t => t > now) || times[0] : 'Off';
+function drawNextRun({next}) {
+    $('#run-next').textContent = next ? clock(next) : 'Off';
 }
 
 async function refreshStatus() {

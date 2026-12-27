@@ -1,6 +1,6 @@
 # Commands and controls
 
-Once the daily run is on (`terraintel schedule on`), nothing here is required day to day. All commands work from any folder. Add `--help` to any of them for its options.
+Once the daily run is on (`terraintel schedule on`), nothing here is required day to day. All commands work from any folder. Add `--help` to any of them for its options. To run TerraIntel on a Raspberry Pi or a server, see [HOSTING.md](HOSTING.md).
 
 `STORY` and `ARTICLE` stand for numbers. `terraintel brief` shows story numbers, and `terraintel story` shows article numbers.
 
@@ -10,6 +10,7 @@ Once the daily run is on (`terraintel schedule on`), nothing here is required da
 |---|---|
 | Read today's brief | `terraintel brief` |
 | Open the dashboard at http://127.0.0.1:5050 (Ctrl-C stops it) | `terraintel web --open` |
+| Keep the dashboard on all the time (Linux only), or turn that off | `terraintel web --background`, `terraintel web --stop` |
 | Fetch news now | `terraintel run` |
 | See the last run, its problems and the schedule | `terraintel status` |
 
@@ -95,5 +96,6 @@ The keys are `anthropic`, `guardian`, `newsapi`, `newsdata` and `mediastack`. Al
 | To do this | Run |
 |---|---|
 | Have Claude read stored articles it has not read yet | `terraintel analyze --limit 500` |
-| Copy articles, watchlist and keys from an earlier version (it is only read) | `terraintel import FOLDER` |
+| Save a copy of everything but your keys (`--keys` adds them) | `terraintel backup FOLDER` |
+| Read in a backup or an earlier version (it is only read) | `terraintel import FOLDER` |
 | Apply changes to the code, from the source folder | `./install.sh` |
